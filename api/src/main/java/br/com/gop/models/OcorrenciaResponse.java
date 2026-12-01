@@ -20,6 +20,7 @@ public record OcorrenciaResponse(
 	Instant resolvidaEm,
 	String resolvidaPorNome,
 	String observacaoResolucao,
+	boolean temEvidenciaFoto,
 	boolean ativo
 ) {
 }

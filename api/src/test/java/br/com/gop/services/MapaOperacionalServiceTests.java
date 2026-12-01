@@ -185,6 +185,24 @@ class MapaOperacionalServiceTests {
 		assertThat(service.obter(EMPRESA_ID, HOJE).ativos().get(0).situacaoSinal()).isEqualTo(SituacaoSinal.OFFLINE);
 	}
 
+	@Test
+	void recorteDeCampoTrazSoOPlanoDaEscalaEOativoDaOcorrencia() {
+		Escala escala = escala(10L);
+		Trecho trecho = trecho(100L, "T-01", "LINESTRING(-46.63 -23.55, -46.64 -23.56)");
+		TrechoExecucao execucao = trechoExecucao(500L, escala, trecho, 2, StatusTrecho.PENDENTE, 10f);
+		when(trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(10L)).thenReturn(List.of(execucao));
+		when(posicaoGpsRepository.findTopByEmpresaIdAndEquipamentoIdOrderByRecebidoEmDesc(EMPRESA_ID, 1L))
+			.thenReturn(Optional.of(posicao(Instant.now().minus(5, ChronoUnit.MINUTES))));
+
+		assertThat(service.trechosDaEscala(escala)).hasSize(1);
+		assertThat(service.trechosDaEscala(escala).get(0).trechoExecucaoId()).isEqualTo(500L);
+		assertThat(service.trechosDaEscala(escala).get(0).ruaNome()).isEqualTo("Rua Teste");
+		assertThat(service.ativoDaOcorrencia(EMPRESA_ID, escala, equipamentoDa(escala)).equipamentoCodigo())
+			.isEqualTo("LUT-0001");
+		assertThat(service.ativoDaOcorrencia(EMPRESA_ID, escala, equipamentoDa(escala)).situacaoSinal())
+			.isEqualTo(SituacaoSinal.ONLINE);
+	}
+
 	private Escala escala(Long id) {
 		Empresa empresa = new Empresa();
 		empresa.setId(EMPRESA_ID);

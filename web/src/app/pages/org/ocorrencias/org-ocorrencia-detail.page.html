@@ -66,6 +66,16 @@
               <p class="mt-1 text-sm text-slate-800">{{ item.observacaoResolucao }}</p>
             </div>
           }
+          @if (fotoUrl(); as url) {
+            <div class="sm:col-span-2">
+              <p class="text-xs font-medium uppercase tracking-wide text-slate-400">Foto</p>
+              <img
+                [src]="url"
+                alt="Evidência fotográfica da ocorrência"
+                class="mt-2 max-h-80 rounded-lg border border-slate-200"
+              />
+            </div>
+          }
         </div>
       } @else {
         <form class="border-t border-slate-100 pt-4 space-y-3" [formGroup]="form">

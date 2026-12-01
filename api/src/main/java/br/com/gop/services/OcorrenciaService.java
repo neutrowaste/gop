@@ -3,6 +3,7 @@ package br.com.gop.services;
 import br.com.gop.models.Empresa;
 import br.com.gop.models.Equipamento;
 import br.com.gop.models.Escala;
+import br.com.gop.models.LocalOcorrenciaResponse;
 import br.com.gop.models.Ocorrencia;
 import br.com.gop.models.OcorrenciaResolucaoRequest;
 import br.com.gop.models.OcorrenciaResponse;
@@ -13,6 +14,7 @@ import br.com.gop.models.Usuario;
 import br.com.gop.repositories.OcorrenciaRepository;
 import br.com.gop.repositories.UsuarioRepository;
 import br.com.gop.security.SegurancaContexto;
+import br.com.gop.security.UsuarioTokenPrincipal;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import org.slf4j.Logger;
@@ -22,6 +24,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -46,17 +49,36 @@ public class OcorrenciaService {
 	private final UsuarioRepository usuarioRepository;
 	private final OcorrenciaRepository ocorrenciaRepository;
 	private final AuditoriaService auditoriaService;
+	private final MapaOperacionalService mapaOperacionalService;
+	private final EvidenciaArquivoService evidenciaArquivoService;
 
 	public OcorrenciaService(
 		EmpresaService empresaService,
 		UsuarioRepository usuarioRepository,
 		OcorrenciaRepository ocorrenciaRepository,
-		AuditoriaService auditoriaService
+		AuditoriaService auditoriaService,
+		MapaOperacionalService mapaOperacionalService,
+		EvidenciaArquivoService evidenciaArquivoService
 	) {
 		this.empresaService = empresaService;
 		this.usuarioRepository = usuarioRepository;
 		this.ocorrenciaRepository = ocorrenciaRepository;
 		this.auditoriaService = auditoriaService;
+		this.mapaOperacionalService = mapaOperacionalService;
+		this.evidenciaArquivoService = evidenciaArquivoService;
+	}
+
+	/**
+	 * Admin da empresa e quem gerencia usuários enxergam a operação inteira
+	 * (painel web). No app, o supervisor comum só recebe as escalas em que
+	 * ele está designado no dia.
+	 */
+	static boolean restringeAoProprioSupervisor(UsuarioTokenPrincipal principal) {
+		boolean admin = principal.papeis() != null && principal.papeis().stream()
+			.anyMatch(papel -> "ADMIN_EMPRESA".equalsIgnoreCase(papel));
+		boolean gerenciaUsuarios = principal.permissoes() != null && principal.permissoes().stream()
+			.anyMatch(permissao -> "EMPRESA_USUARIO_GERENCIAR".equalsIgnoreCase(permissao));
+		return !admin && !gerenciaUsuarios;
 	}
 
 	@Transactional(readOnly = true)
@@ -68,7 +90,9 @@ public class OcorrenciaService {
 		TipoOcorrencia tipo
 	) {
 		empresaService.buscarEntidade(empresaId);
-		Specification<Ocorrencia> filtro = comFiltros(empresaId, data, setorId, status, tipo);
+		UsuarioTokenPrincipal principal = SegurancaContexto.principalAtual();
+		Long supervisorId = restringeAoProprioSupervisor(principal) ? principal.usuarioId() : null;
+		Specification<Ocorrencia> filtro = comFiltros(empresaId, data, setorId, status, tipo, supervisorId);
 		return ocorrenciaRepository.findAll(filtro, ORDENACAO_PADRAO)
 			.stream()
 			.map(this::paraResponse)
@@ -80,12 +104,16 @@ public class OcorrenciaService {
 		LocalDate data,
 		Long setorId,
 		StatusOcorrencia status,
-		TipoOcorrencia tipo
+		TipoOcorrencia tipo,
+		Long supervisorId
 	) {
 		return (root, query, cb) -> {
 			List<Predicate> predicados = new ArrayList<>();
 			predicados.add(cb.equal(root.get("empresa").get("id"), empresaId));
 			Join<Object, Object> escala = root.join("escala");
+			if (supervisorId != null) {
+				predicados.add(cb.equal(escala.get("supervisor").get("id"), supervisorId));
+			}
 			if (data != null) {
 				predicados.add(cb.equal(escala.get("data"), data));
 			}
@@ -107,8 +135,30 @@ public class OcorrenciaService {
 		return paraResponse(buscarEntidade(empresaId, id));
 	}
 
+	@Transactional(readOnly = true)
+	public LocalOcorrenciaResponse local(Long empresaId, Long id) {
+		Ocorrencia ocorrencia = buscarEntidade(empresaId, id);
+		Escala escala = ocorrencia.getEscala();
+		TrechoExecucao trechoExecucao = ocorrencia.getTrechoExecucao();
+		return new LocalOcorrenciaResponse(
+			trechoExecucao != null ? trechoExecucao.getId() : null,
+			mapaOperacionalService.ativoDaOcorrencia(empresaId, escala, ocorrencia.getEquipamento()),
+			mapaOperacionalService.trechosDaEscala(escala)
+		);
+	}
+
 	@Transactional
 	public OcorrenciaResponse resolver(Long empresaId, Long id, OcorrenciaResolucaoRequest request) {
+		return resolver(empresaId, id, request, null);
+	}
+
+	@Transactional
+	public OcorrenciaResponse resolver(
+		Long empresaId,
+		Long id,
+		OcorrenciaResolucaoRequest request,
+		MultipartFile foto
+	) {
 		if (request.status() != StatusOcorrencia.RESOLVIDA && request.status() != StatusOcorrencia.JUSTIFICADA) {
 			throw new RegraNegocioException("Status de resolução deve ser RESOLVIDA ou JUSTIFICADA");
 		}
@@ -117,30 +167,94 @@ public class OcorrenciaService {
 		if (ocorrencia.getStatus() != StatusOcorrencia.ABERTA) {
 			throw new RegraNegocioException("Ocorrência já foi tratada");
 		}
-		ocorrencia.setStatus(request.status());
-		ocorrencia.setResolvidaEm(Instant.now());
-		ocorrencia.setObservacaoResolucao(request.observacao());
-		Long usuarioId = SegurancaContexto.usuarioIdAtual();
-		if (usuarioId != null) {
-			ocorrencia.setResolvidaPorUsuario(usuarioRepository.getReferenceById(usuarioId));
+		String observacao = observacaoNormalizada(request.observacao());
+		byte[] bytesFoto = lerFoto(foto);
+		String caminhoFoto = null;
+		try {
+			if (bytesFoto != null) {
+				EvidenciaArquivoService.Gravacao gravacao = evidenciaArquivoService.gravar(empresaId, id, bytesFoto);
+				caminhoFoto = gravacao.caminhoRelativo();
+				ocorrencia.setEvidenciaArquivo(gravacao.caminhoRelativo());
+				ocorrencia.setEvidenciaContentType(gravacao.contentType());
+			}
+			ocorrencia.setStatus(request.status());
+			ocorrencia.setResolvidaEm(Instant.now());
+			ocorrencia.setObservacaoResolucao(observacao);
+			Long usuarioId = SegurancaContexto.usuarioIdAtual();
+			if (usuarioId != null) {
+				ocorrencia.setResolvidaPorUsuario(usuarioRepository.getReferenceById(usuarioId));
+			}
+			ocorrenciaRepository.save(ocorrencia);
+			auditoriaService.registrar(
+				empresa,
+				request.status() == StatusOcorrencia.JUSTIFICADA ? "OCORRENCIA_JUSTIFICADA" : "OCORRENCIA_RESOLVIDA",
+				"Ocorrencia",
+				id,
+				Map.of(
+					"tipo", ocorrencia.getTipo().name(),
+					"status", ocorrencia.getStatus().name(),
+					"foto", String.valueOf(bytesFoto != null)
+				)
+			);
+		} catch (RuntimeException exception) {
+			evidenciaArquivoService.apagar(caminhoFoto);
+			throw exception;
 		}
-		ocorrenciaRepository.save(ocorrencia);
 
-		auditoriaService.registrar(
-			empresa,
-			request.status() == StatusOcorrencia.JUSTIFICADA ? "OCORRENCIA_JUSTIFICADA" : "OCORRENCIA_RESOLVIDA",
-			"Ocorrencia",
-			id,
-			Map.of("tipo", ocorrencia.getTipo().name(), "status", ocorrencia.getStatus().name())
-		);
-		LOGGER.info("Ocorrência {}: id={}, empresaId={}", ocorrencia.getStatus(), id, empresaId);
+		LOGGER.info("Ocorrência {}: id={}, empresaId={}, foto={}", ocorrencia.getStatus(), id, empresaId, bytesFoto != null);
 		return paraResponse(ocorrencia);
 	}
 
 	@Transactional(readOnly = true)
+	public EvidenciaConteudo evidencia(Long empresaId, Long id) {
+		Ocorrencia ocorrencia = buscarEntidade(empresaId, id);
+		String caminho = ocorrencia.getEvidenciaArquivo();
+		if (caminho == null || caminho.isBlank()) {
+			throw new RecursoNaoEncontradoException("Evidência não encontrada");
+		}
+		String tipo = ocorrencia.getEvidenciaContentType() == null
+			? "application/octet-stream"
+			: ocorrencia.getEvidenciaContentType();
+		return new EvidenciaConteudo(tipo, evidenciaArquivoService.abrir(caminho));
+	}
+
+	private byte[] lerFoto(MultipartFile foto) {
+		if (foto == null || foto.isEmpty()) {
+			return null;
+		}
+		try {
+			return foto.getBytes();
+		} catch (java.io.IOException exception) {
+			throw new RegraNegocioException("Não foi possível ler a foto");
+		}
+	}
+
+	private String observacaoNormalizada(String observacao) {
+		if (observacao == null) {
+			return null;
+		}
+		String texto = observacao.trim();
+		if (texto.isEmpty()) {
+			return null;
+		}
+		if (texto.length() > 500) {
+			throw new RegraNegocioException("Observação deve ter no máximo 500 caracteres");
+		}
+		return texto;
+	}
+
+	@Transactional(readOnly = true)
 	public Ocorrencia buscarEntidade(Long empresaId, Long id) {
-		return ocorrenciaRepository.findByIdAndEmpresaId(id, empresaId)
+		Ocorrencia ocorrencia = ocorrenciaRepository.findByIdAndEmpresaId(id, empresaId)
 			.orElseThrow(() -> new RecursoNaoEncontradoException("Ocorrência não encontrada"));
+		UsuarioTokenPrincipal principal = SegurancaContexto.principalAtual();
+		if (restringeAoProprioSupervisor(principal)) {
+			Long supervisorId = ocorrencia.getEscala().getSupervisor().getId();
+			if (supervisorId == null || !supervisorId.equals(principal.usuarioId())) {
+				throw new RecursoNaoEncontradoException("Ocorrência não encontrada");
+			}
+		}
+		return ocorrencia;
 	}
 
 	/**
@@ -267,6 +381,7 @@ public class OcorrenciaService {
 			ocorrencia.getResolvidaEm(),
 			ocorrencia.getResolvidaPorUsuario() != null ? ocorrencia.getResolvidaPorUsuario().getNome() : null,
 			ocorrencia.getObservacaoResolucao(),
+			ocorrencia.getEvidenciaArquivo() != null && !ocorrencia.getEvidenciaArquivo().isBlank(),
 			ocorrencia.isAtivo()
 		);
 	}

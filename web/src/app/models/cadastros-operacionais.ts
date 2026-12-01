@@ -294,6 +294,7 @@ export interface Ocorrencia {
   resolvidaEm: string | null;
   resolvidaPorNome: string | null;
   observacaoResolucao: string | null;
+  temEvidenciaFoto: boolean;
   ativo: boolean;
 }
 

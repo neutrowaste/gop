@@ -292,6 +292,10 @@ export class CadastrosOperacionaisApiService {
     return this.http.post<Ocorrencia>(`${this.base}/ocorrencias/${id}/resolver`, request);
   }
 
+  baixarEvidenciaOcorrencia(id: number): Observable<Blob> {
+    return this.http.get(`${this.base}/ocorrencias/${id}/evidencia`, { responseType: 'blob' });
+  }
+
   listarParametros(): Observable<ParametroEmpresa[]> {
     return this.http.get<ParametroEmpresa[]>(`${this.base}/parametros`);
   }

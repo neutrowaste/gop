@@ -10,6 +10,9 @@ Thumbs.db
 *.tmp
 *.swp
 
+# Fotos de evidência das ocorrências
+data/evidencias/
+
 # Env / secrets
 .env
 .env.*
@@ -28,6 +31,19 @@ web/node_modules/
 web/dist/
 web/.angular/
 web/coverage/
+
+# Flutter
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.packages
+app/build/
+app/coverage/
+app/android/.gradle/
+app/android/key.properties
+app/android/app/key.properties
+app/**/*.jks
+app/**/*.keystore
 
 .cursorrules
 .cursor/

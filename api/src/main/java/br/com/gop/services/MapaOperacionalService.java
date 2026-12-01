@@ -95,6 +95,31 @@ public class MapaOperacionalService {
 	}
 
 	/**
+	 * Plano da escala da ocorrência. Não inclui trechos de outras equipes.
+	 */
+	@Transactional(readOnly = true)
+	public List<MapaTrechoResponse> trechosDaEscala(Escala escala) {
+		return trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(escala.getId())
+			.stream()
+			.map(execucao -> paraTrecho(escala, execucao))
+			.toList();
+	}
+
+	/**
+	 * Última posição do equipamento da ocorrência. Outros ativos da empresa
+	 * (e até da mesma escala) ficam de fora do app de campo.
+	 */
+	@Transactional(readOnly = true)
+	public MapaAtivoResponse ativoDaOcorrencia(Long empresaId, Escala escala, Equipamento equipamento) {
+		long toleranciaMinutos = parametroEmpresaService.toleranciaSinalMinutos(empresaId);
+		long silencioMinutos = parametroEmpresaService.silencioGpsMinutos(empresaId);
+		return posicaoGpsRepository
+			.findTopByEmpresaIdAndEquipamentoIdOrderByRecebidoEmDesc(empresaId, equipamento.getId())
+			.map(posicao -> paraAtivo(escala, equipamento, posicao, Instant.now(), toleranciaMinutos, silencioMinutos))
+			.orElse(null);
+	}
+
+	/**
 	 * Trajeto real só fora do eixo. No trecho, a faixa verde continua sendo o
 	 * recorte da geometria prevista até o percentual já alcançado.
 	 */

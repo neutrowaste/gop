@@ -65,6 +65,13 @@ public class Ocorrencia extends BaseEntity {
 	@Column(name = "observacao_resolucao", length = 500)
 	private String observacaoResolucao;
 
+	@Column(name = "evidencia_content_type", length = 40)
+	private String evidenciaContentType;
+
+	/** Caminho relativo ao diretório de evidências. Não é exposto na API. */
+	@Column(name = "evidencia_arquivo", length = 255)
+	private String evidenciaArquivo;
+
 	@Column(nullable = false)
 	private boolean ativo = true;
 }
