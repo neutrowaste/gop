@@ -162,27 +162,44 @@ public class CoberturaTrechoService {
 	}
 
 	/**
-	 * RN-001: "validar ordem crescente/decrescente do plano; se pulado, gera
-	 * ocorrência". Interpretação adotada: a equipe pode varrer o plano em
-	 * ordem crescente OU decrescente (ambos são progressões monotônicas
-	 * válidas); só é considerado "pulo" quando nenhuma das duas direções está
-	 * intacta, ou seja, existe trecho pendente tanto antes quanto depois do
-	 * que acabou de ser concluído.
+	 * RN-001: a ordem do plano é sempre estritamente crescente (1, 2, 3...).
+	 * Ao concluir um trecho enquanto ainda existe algum trecho anterior pendente:
+	 * - se ainda não havia outro trecho executado após a primeira pendência,
+	 *   entra em estado interno de possível violação (sem gerar ocorrência);
+	 * - se o próximo trecho concluído voltar à ordem esperada (primeiro pendente),
+	 *   nenhuma ocorrência é gerada e eventuais ocorrências abertas cuja sequência
+	 *   foi regularizada são resolvidas automaticamente;
+	 * - se outro trecho for concluído ainda fora da ordem esperada, a violação é
+	 *   confirmada e gera ocorrência ORDEM_PLANO_VIOLADA.
 	 */
 	private void validarOrdemDoPlano(Empresa empresa, Escala escala, Equipamento equipamento, TrechoExecucao concluido) {
-		int ordem = concluido.getOrdem();
-		List<TrechoExecucao> antes = trechoExecucaoRepository.findByEscalaIdAndOrdemLessThanAndAtivoTrue(
-			escala.getId(),
-			ordem
-		);
-		List<TrechoExecucao> depois = trechoExecucaoRepository.findByEscalaIdAndOrdemGreaterThanAndAtivoTrue(
-			escala.getId(),
-			ordem
-		);
-		boolean todosAntesConcluidos = antes.stream().allMatch(CoberturaTrechoService::estaConcluido);
-		boolean todosDepoisConcluidos = depois.stream().allMatch(CoberturaTrechoService::estaConcluido);
-		if (!todosAntesConcluidos && !todosDepoisConcluidos) {
+		List<TrechoExecucao> plano = trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(escala.getId());
+		Integer primeiraOrdemPendente = plano.stream()
+			.filter(trecho -> !estaConcluido(trecho))
+			.map(TrechoExecucao::getOrdem)
+			.findFirst()
+			.orElse(null);
+
+		if (primeiraOrdemPendente == null || concluido.getOrdem() < primeiraOrdemPendente) {
+			ocorrenciaService.resolverAutomaticamenteOrdemViolada(escala.getId(), primeiraOrdemPendente);
+			return;
+		}
+
+		boolean jaHaviaPossivelViolacao = plano.stream()
+			.anyMatch(trecho -> trecho.getOrdem() > primeiraOrdemPendente
+				&& trecho.getOrdem() != concluido.getOrdem()
+				&& trecho.getStatus() == StatusTrecho.EXECUTADO);
+
+		if (jaHaviaPossivelViolacao) {
 			ocorrenciaService.criarOrdemViolada(empresa, escala, equipamento, concluido);
+		} else {
+			LOGGER.info(
+				"Possível violação de ordem do plano detectada (aguardando próximo trecho): escalaId={}, execucaoId={}, ordem={}, primeiraOrdemPendente={}",
+				escala.getId(),
+				concluido.getId(),
+				concluido.getOrdem(),
+				primeiraOrdemPendente
+			);
 		}
 	}
 

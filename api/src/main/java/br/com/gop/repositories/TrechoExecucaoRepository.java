@@ -20,10 +20,6 @@ public interface TrechoExecucaoRepository extends JpaRepository<TrechoExecucao, 
 
 	boolean existsByEscalaIdAndOrdemAndAtivoTrueAndIdNot(Long escalaId, int ordem, Long id);
 
-	List<TrechoExecucao> findByEscalaIdAndOrdemLessThanAndAtivoTrue(Long escalaId, int ordem);
-
-	List<TrechoExecucao> findByEscalaIdAndOrdemGreaterThanAndAtivoTrue(Long escalaId, int ordem);
-
 	/**
 	 * Snap geoespacial (padrão técnico do legado apimonitoragps): acha, dentro do
 	 * plano do dia (trecho_execucao da Escala), o trecho mais próximo do ponto

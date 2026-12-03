@@ -59,4 +59,15 @@ class ParametroEmpresaServiceTests {
 
 		assertThat(service.silencioGpsMinutos(1L)).isEqualTo(60L);
 	}
+
+	@Test
+	void usaDefaultsDePapeleirasSemExigirQrCodePorPadrao() {
+		when(parametroEmpresaRepository.findByEmpresaIdAndChaveAndAtivoTrue(1L, ParametroEmpresaService.PAPELEIRA_EXIGIR_QR_CODE))
+			.thenReturn(Optional.empty());
+		when(parametroEmpresaRepository.findByEmpresaIdAndChaveAndAtivoTrue(1L, ParametroEmpresaService.PAPELEIRA_RAIO_PROXIMIDADE_METROS))
+			.thenReturn(Optional.empty());
+
+		assertThat(service.papeleiraExigirQrCode(1L)).isFalse();
+		assertThat(service.papeleiraRaioProximidadeMetros(1L)).isEqualTo(50.0);
+	}
 }

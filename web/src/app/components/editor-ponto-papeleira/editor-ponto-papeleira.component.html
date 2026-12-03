@@ -1,0 +1,20 @@
+<div class="relative flex h-full min-h-[22rem] flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+    <span class="truncate">{{ instrucao }}</span>
+    <div class="flex items-center gap-3">
+      @if (latAtual() !== null && lngAtual() !== null) {
+        <span class="font-mono text-[11px] text-emerald-800">
+          {{ latAtual() | number: '1.6-6' }}, {{ lngAtual() | number: '1.6-6' }}
+        </span>
+      }
+      <button
+        type="button"
+        class="rounded border border-slate-300 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+        (click)="centralizar()"
+      >
+        Enquadrar
+      </button>
+    </div>
+  </div>
+  <div #mapaContainer class="min-h-[19rem] flex-1"></div>
+</div>

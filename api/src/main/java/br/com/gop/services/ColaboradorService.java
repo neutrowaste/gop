@@ -57,8 +57,7 @@ public class ColaboradorService {
 	@Transactional
 	public ColaboradorResponse criar(Long empresaId, ColaboradorRequest request) {
 		Empresa empresa = empresaAtiva(empresaId);
-		Equipamento equipamento = equipamentoService.buscarEntidade(empresaId, request.equipamentoId());
-		validarEquipamentoAtivo(equipamento);
+		Equipamento equipamento = resolverEquipamento(empresaId, request.equipamentoId());
 		String matricula = request.matricula().strip().toUpperCase(Locale.ROOT);
 		garantirMatriculaUnica(empresaId, matricula, null);
 
@@ -70,12 +69,17 @@ public class ColaboradorService {
 		colaborador.setAtivo(request.ativo() == null || request.ativo());
 		colaboradorRepository.save(colaborador);
 
+		Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("matricula", matricula);
+		if (equipamento != null) {
+			payload.put("equipamentoId", equipamento.getId());
+		}
 		auditoriaService.registrar(
 			empresa,
 			"COLABORADOR_CRIADO",
 			"Colaborador",
 			colaborador.getId(),
-			Map.of("matricula", matricula, "equipamentoId", equipamento.getId())
+			payload
 		);
 		LOGGER.info(
 			"Colaborador criado: id={}, empresaId={}, matricula={}",
@@ -90,8 +94,7 @@ public class ColaboradorService {
 	public ColaboradorResponse atualizar(Long empresaId, Long id, ColaboradorRequest request) {
 		Empresa empresa = empresaAtiva(empresaId);
 		Colaborador colaborador = buscarEntidade(empresaId, id);
-		Equipamento equipamento = equipamentoService.buscarEntidade(empresaId, request.equipamentoId());
-		validarEquipamentoAtivo(equipamento);
+		Equipamento equipamento = resolverEquipamento(empresaId, request.equipamentoId());
 		String matricula = request.matricula().strip().toUpperCase(Locale.ROOT);
 		garantirMatriculaUnica(empresaId, matricula, id);
 
@@ -103,12 +106,17 @@ public class ColaboradorService {
 		}
 		colaboradorRepository.save(colaborador);
 
+		Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("matricula", matricula);
+		if (equipamento != null) {
+			payload.put("equipamentoId", equipamento.getId());
+		}
 		auditoriaService.registrar(
 			empresa,
 			"COLABORADOR_ATUALIZADO",
 			"Colaborador",
 			id,
-			new LinkedHashMap<>(Map.of("matricula", matricula, "equipamentoId", equipamento.getId()))
+			payload
 		);
 		LOGGER.info("Colaborador atualizado: id={}, empresaId={}", id, empresaId);
 		return paraResponse(colaborador);
@@ -153,6 +161,15 @@ public class ColaboradorService {
 		return empresa;
 	}
 
+	private Equipamento resolverEquipamento(Long empresaId, Long equipamentoId) {
+		if (equipamentoId == null) {
+			return null;
+		}
+		Equipamento equipamento = equipamentoService.buscarEntidade(empresaId, equipamentoId);
+		validarEquipamentoAtivo(equipamento);
+		return equipamento;
+	}
+
 	private void validarEquipamentoAtivo(Equipamento equipamento) {
 		if (!equipamento.isAtivo()) {
 			throw new RegraNegocioException("O lutocar informado está inativo");
@@ -171,12 +188,13 @@ public class ColaboradorService {
 	}
 
 	private ColaboradorResponse paraResponse(Colaborador colaborador) {
+		Equipamento equipamento = colaborador.getEquipamento();
 		return new ColaboradorResponse(
 			colaborador.getId(),
 			colaborador.getNome(),
 			colaborador.getMatricula(),
-			colaborador.getEquipamento().getId(),
-			colaborador.getEquipamento().getCodigo(),
+			equipamento == null ? null : equipamento.getId(),
+			equipamento == null ? null : equipamento.getCodigo(),
 			colaborador.isAtivo()
 		);
 	}

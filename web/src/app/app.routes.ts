@@ -25,6 +25,9 @@ import { OrgEscalasListPage } from './pages/org/escalas/org-escalas-list.page';
 import { OrgEquipesListPage } from './pages/org/equipes/org-equipes-list.page';
 import { OrgOcorrenciaDetailPage } from './pages/org/ocorrencias/org-ocorrencia-detail.page';
 import { OrgOcorrenciasListPage } from './pages/org/ocorrencias/org-ocorrencias-list.page';
+import { OrgPapeleiraDetailPage } from './pages/org/papeleiras/org-papeleira-detail.page';
+import { OrgPapeleirasConfigPage } from './pages/org/papeleiras/org-papeleiras-config.page';
+import { OrgPapeleirasListPage } from './pages/org/papeleiras/org-papeleiras-list.page';
 import { OrgShellPage } from './pages/org/org-shell.page';
 import { OrgSetorDetailPage } from './pages/org/setores/org-setor-detail.page';
 import { OrgSetoresListPage } from './pages/org/setores/org-setores-list.page';
@@ -83,6 +86,21 @@ export const routes: Routes = [
         path: 'trechos/:id',
         component: OrgTrechoDetailPage,
         canActivate: [orgMenuGuard('TRECHOS')],
+      },
+      {
+        path: 'papeleiras',
+        component: OrgPapeleirasListPage,
+        canActivate: [orgModuloGuard('COLETA_PAPELEIRAS')],
+      },
+      {
+        path: 'papeleiras/configuracoes',
+        component: OrgPapeleirasConfigPage,
+        canActivate: [orgModuloGuard('COLETA_PAPELEIRAS')],
+      },
+      {
+        path: 'papeleiras/:id',
+        component: OrgPapeleiraDetailPage,
+        canActivate: [orgModuloGuard('COLETA_PAPELEIRAS')],
       },
       {
         path: 'equipes',

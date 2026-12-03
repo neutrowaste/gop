@@ -300,6 +300,50 @@ public class OcorrenciaService {
 	}
 
 	/**
+	 * Resolve automaticamente ocorrências abertas de ORDEM_PLANO_VIOLADA cuja
+	 * sequência foi regularizada (todos os trechos anteriores foram concluídos,
+	 * ou seja, {@code primeiraOrdemPendente == null} ou
+	 * {@code trechoExecucao.ordem < primeiraOrdemPendente}).
+	 */
+	@Transactional
+	public void resolverAutomaticamenteOrdemViolada(Long escalaId, Integer primeiraOrdemPendente) {
+		List<Ocorrencia> abertas = ocorrenciaRepository.findByEscalaIdAndTipoAndStatus(
+			escalaId,
+			TipoOcorrencia.ORDEM_PLANO_VIOLADA,
+			StatusOcorrencia.ABERTA
+		);
+		Instant agora = Instant.now();
+		for (Ocorrencia ocorrencia : abertas) {
+			TrechoExecucao trechoExecucao = ocorrencia.getTrechoExecucao();
+			if (trechoExecucao == null) {
+				continue;
+			}
+			boolean regularizada = primeiraOrdemPendente == null
+				|| trechoExecucao.getOrdem() < primeiraOrdemPendente;
+			if (!regularizada) {
+				continue;
+			}
+			ocorrencia.setStatus(StatusOcorrencia.RESOLVIDA);
+			ocorrencia.setResolvidaEm(agora);
+			ocorrencia.setObservacaoResolucao("Ordem do plano regularizada automaticamente");
+			ocorrenciaRepository.save(ocorrencia);
+			auditoriaService.registrar(
+				ocorrencia.getEmpresa(),
+				"OCORRENCIA_ORDEM_VIOLADA_RESOLVIDA_AUTO",
+				"Ocorrencia",
+				ocorrencia.getId(),
+				Map.of("escalaId", escalaId, "trechoExecucaoId", trechoExecucao.getId())
+			);
+			LOGGER.info(
+				"Ocorrência ORDEM_PLANO_VIOLADA resolvida automaticamente: id={}, escalaId={}, trechoExecucaoId={}",
+				ocorrencia.getId(),
+				escalaId,
+				trechoExecucao.getId()
+			);
+		}
+	}
+
+	/**
 	 * Chamado pelo SaudeGpsScheduler ao detectar silêncio de transmissão além
 	 * do limiar configurado. Idempotente por (escala, equipamento).
 	 */

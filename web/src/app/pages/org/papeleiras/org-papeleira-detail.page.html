@@ -1,0 +1,269 @@
+<div class="px-6 py-8 lg:px-10">
+  <div class="mb-4">
+    <a
+      routerLink="/org/papeleiras"
+      class="inline-flex items-center gap-1 text-xs font-medium text-navy-700 hover:underline"
+    >
+      ← Voltar para papeleiras
+    </a>
+  </div>
+
+  @if (erro(); as mensagem) {
+    <div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+      {{ mensagem }}
+    </div>
+  }
+  @if (ok(); as mensagem) {
+    <div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+      {{ mensagem }}
+    </div>
+  }
+
+  @if (carregando()) {
+    <p class="text-sm text-slate-500">Carregando detalhes…</p>
+  } @else if (papeleira(); as item) {
+    <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="font-mono text-2xl font-semibold text-slate-900">{{ item.codigo }}</h2>
+          <span
+            class="rounded-full px-2.5 py-0.5 text-xs font-medium"
+            [class]="item.ativo ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'"
+          >
+            {{ item.ativo ? 'Ativa' : 'Inativa' }}
+          </span>
+          @if (item.foraDoSetor) {
+            <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">
+              Fora da área do setor
+            </span>
+          }
+        </div>
+        <p class="mt-1 text-sm text-slate-500">
+          {{ item.setorCodigo ? item.setorCodigo + ' · ' : '' }}{{ item.setorNome }}
+          @if (item.qrCode) {
+            · QR <span class="font-mono text-slate-700">{{ item.qrCode }}</span>
+          }
+        </p>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        @if (!editando()) {
+          <button
+            type="button"
+            class="rounded-lg bg-navy-800 px-4 py-2 text-sm font-semibold text-white hover:bg-navy-700"
+            (click)="iniciarEdicao()"
+          >
+            Editar / reposicionar
+          </button>
+          @if (item.ativo) {
+            <button
+              type="button"
+              class="rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50"
+              (click)="mostrarInativar.set(true)"
+            >
+              Inativar
+            </button>
+          }
+        }
+      </div>
+    </header>
+
+    <div class="grid gap-6 lg:grid-cols-12">
+      <div class="space-y-6 lg:col-span-5">
+        @if (editando()) {
+          <form
+            [formGroup]="form"
+            (ngSubmit)="salvar()"
+            class="grid gap-3 rounded-xl border border-slate-200 bg-white p-5"
+          >
+            <h3 class="text-sm font-semibold text-slate-900">Editar cadastro e localização</h3>
+            <div class="space-y-1">
+              <label class="text-xs text-slate-500" for="detSetor">Setor</label>
+              <select
+                id="detSetor"
+                formControlName="setorId"
+                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                @for (setor of setores(); track setor.id) {
+                  <option [ngValue]="setor.id">{{ rotuloSetor(setor) }}</option>
+                }
+              </select>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="space-y-1">
+                <label class="text-xs text-slate-500" for="detCodigo">Código</label>
+                <input id="detCodigo" formControlName="codigo" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs text-slate-500" for="detQr">QR Code</label>
+                <input id="detQr" formControlName="qrCode" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs text-slate-500" for="detEnd">Endereço</label>
+              <input id="detEnd" formControlName="endereco" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div class="grid gap-3 sm:grid-cols-3">
+              <input formControlName="bairro" placeholder="Bairro" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <input formControlName="lote" placeholder="Lote" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <input formControlName="rpa" placeholder="RPA" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <input formControlName="codigoContrato" placeholder="Contrato" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <input type="date" formControlName="dataInstalacao" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <textarea rows="2" formControlName="observacoes" placeholder="Observações" class="rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+            <p class="text-xs text-slate-500">
+              Coordenadas atuais: <span class="font-mono text-slate-800">{{ latEdit() | number: '1.6-6' }}, {{ lngEdit() | number: '1.6-6' }}</span>
+              (clique ou arraste no mapa ao lado para reposicionar).
+            </p>
+            <div class="flex gap-2">
+              <button
+                type="submit"
+                class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60"
+                [disabled]="salvando()"
+              >
+                {{ salvando() ? 'Salvando…' : 'Salvar alterações' }}
+              </button>
+              <button
+                type="button"
+                class="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600"
+                (click)="cancelarEdicao()"
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        } @else {
+          <section class="rounded-xl border border-slate-200 bg-white p-5">
+            <h3 class="text-sm font-semibold text-slate-900">Dados cadastrais</h3>
+            <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+              <div>
+                <dt class="text-xs text-slate-500">Código</dt>
+                <dd class="font-mono font-medium text-slate-900">{{ item.codigo }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-slate-500">QR Code</dt>
+                <dd class="font-mono text-slate-800">{{ item.qrCode || 'Não informado' }}</dd>
+              </div>
+              <div class="col-span-2">
+                <dt class="text-xs text-slate-500">Endereço</dt>
+                <dd class="text-slate-800">{{ item.endereco || '—' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-slate-500">Bairro</dt>
+                <dd class="text-slate-800">{{ item.bairro || '—' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-slate-500">Lote / RPA</dt>
+                <dd class="text-slate-800">{{ resumoLoteRpa(item) }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-slate-500">Contrato</dt>
+                <dd class="text-slate-800">{{ item.codigoContrato || '—' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-slate-500">Condição física</dt>
+                <dd class="text-slate-800">{{ condicaoLabels[item.condicaoFisica] }}</dd>
+              </div>
+              <div class="col-span-2">
+                <dt class="text-xs text-slate-500">Coordenadas (WGS84 / SRID 4326)</dt>
+                <dd class="font-mono text-xs text-slate-700">
+                  {{ item.latitude | number: '1.6-6' }}, {{ item.longitude | number: '1.6-6' }}
+                </dd>
+              </div>
+              @if (item.observacoes) {
+                <div class="col-span-2">
+                  <dt class="text-xs text-slate-500">Observações</dt>
+                  <dd class="text-slate-700">{{ item.observacoes }}</dd>
+                </div>
+              }
+              @if (!item.ativo) {
+                <div class="col-span-2 rounded-lg bg-slate-50 p-3">
+                  <dt class="text-xs font-medium text-slate-600">Inativação</dt>
+                  <dd class="mt-1 text-xs text-slate-700">
+                    {{ item.motivoInativacao || 'Sem motivo informado' }}
+                    @if (item.inativadaEm) {
+                      · {{ item.inativadaEm | date: 'dd/MM/yyyy HH:mm' }}
+                    }
+                  </dd>
+                </div>
+              }
+            </dl>
+          </section>
+        }
+
+        <section class="rounded-xl border border-slate-200 bg-white p-5">
+          <h3 class="text-sm font-semibold text-slate-900">Trilha de auditoria cadastral</h3>
+          @if (auditoria().length === 0) {
+            <p class="mt-3 text-xs text-slate-500">Nenhum evento de auditoria encontrado.</p>
+          } @else {
+            <ul class="mt-3 divide-y divide-slate-100 text-xs">
+              @for (evento of auditoria(); track evento.id) {
+                <li class="py-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono font-semibold text-navy-800">{{ evento.acao }}</span>
+                    <span class="text-slate-400">{{ evento.ocorridoEm | date: 'dd/MM/yyyy HH:mm' }}</span>
+                  </div>
+                  <p class="mt-0.5 text-slate-600">{{ resumoAuditoria(evento) }}</p>
+                  @if (evento.usuarioNome) {
+                    <p class="mt-0.5 text-[11px] text-slate-400">Por {{ evento.usuarioNome }}</p>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      </div>
+
+      <div class="h-[34rem] lg:col-span-7">
+        <app-editor-ponto-papeleira
+          [interativo]="editando()"
+          [latitude]="editando() ? latEdit() : item.latitude"
+          [longitude]="editando() ? lngEdit() : item.longitude"
+          [setorGeomWkt]="setorAtual()?.geomWkt ?? null"
+          [setorGeomGeoJson]="setorAtual()?.geomGeoJson ?? null"
+          [instrucao]="
+            editando()
+              ? 'Clique ou arraste o marcador para atualizar a localização da papeleira.'
+              : 'Localização cadastrada da papeleira (SRID 4326).'
+          "
+          (pontoSelecionado)="onPontoSelecionado($event)"
+        />
+      </div>
+    </div>
+  }
+
+  @if (mostrarInativar()) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+      <div class="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+        <h3 class="text-base font-semibold text-slate-900">Inativar papeleira</h3>
+        <p class="mt-1 text-xs text-slate-500">O histórico cadastral e operacional será mantido.</p>
+        <textarea
+          rows="3"
+          [ngModel]="motivoInativacao()"
+          (ngModelChange)="motivoInativacao.set($event)"
+          placeholder="Motivo da inativação"
+          class="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        ></textarea>
+        <div class="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            class="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600"
+            (click)="mostrarInativar.set(false)"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-60"
+            [disabled]="salvando()"
+            (click)="confirmarInativacao()"
+          >
+            {{ salvando() ? 'Inativando…' : 'Confirmar inativação' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

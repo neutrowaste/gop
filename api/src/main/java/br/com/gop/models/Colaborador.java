@@ -10,7 +10,7 @@ import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Mão de obra operacional; cada colaborador está designado a um Lutocar (GPS). */
+/** Mão de obra operacional; o Lutocar (GPS) é obrigatório na Varrição e opcional em serviços sem rastreador (ex.: Papeleiras). */
 @Getter
 @Setter
 @Entity
@@ -23,8 +23,8 @@ public class Colaborador extends BaseEntity {
 	@JoinColumn(name = "empresa_id", nullable = false)
 	private Empresa empresa;
 
-	@ManyToOne(fetch = FetchType.LAZY, optional = false)
-	@JoinColumn(name = "equipamento_id", nullable = false)
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "equipamento_id")
 	private Equipamento equipamento;
 
 	@Column(nullable = false, length = 200)

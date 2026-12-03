@@ -39,7 +39,7 @@
         Visão geral
       </a>
 
-      @if (pode('SETORES') || pode('TRECHOS') || pode('COLABORADORES') || ehAdminEmpresa()) {
+      @if (pode('SETORES') || pode('TRECHOS') || temModulo('COLETA_PAPELEIRAS') || pode('COLABORADORES') || ehAdminEmpresa()) {
         <p class="mt-4 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
           Cadastros
         </p>
@@ -53,6 +53,12 @@
           <a routerLink="/org/trechos" routerLinkActive="active" class="admin-nav-link">
             <i class="ph ph-path text-lg" aria-hidden="true"></i>
             Trechos
+          </a>
+        }
+        @if (temModulo('COLETA_PAPELEIRAS')) {
+          <a routerLink="/org/papeleiras" routerLinkActive="active" class="admin-nav-link">
+            <i class="ph ph-recycle text-lg" aria-hidden="true"></i>
+            Papeleiras
           </a>
         }
         @if (pode('COLABORADORES')) {

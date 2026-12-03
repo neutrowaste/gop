@@ -66,11 +66,38 @@ public final class GeometriaWkt {
 		}
 	}
 
-	/** Ponto GPS bruto (longitude, latitude) para ingestão de PosicaoGps. */
+	/** Ponto GPS bruto (longitude, latitude) para ingestão de PosicaoGps e cadastro de pontos. */
 	public static Point pontoDe(double latitude, double longitude) {
+		validarCoordenadas(latitude, longitude);
 		Point ponto = FACTORY.createPoint(new Coordinate(longitude, latitude));
 		ponto.setSRID(SRID);
 		return ponto;
+	}
+
+	public static Point pointDeWkt(String wkt) {
+		if (wkt == null || wkt.isBlank()) {
+			throw new RegraNegocioException("Geometria WKT é obrigatória");
+		}
+		try {
+			Geometry geometry = new WKTReader(FACTORY).read(wkt.strip());
+			if (!(geometry instanceof Point point) || point.isEmpty()) {
+				throw new RegraNegocioException("Geometria deve ser um Point WKT válido");
+			}
+			validarCoordenadas(point.getY(), point.getX());
+			point.setSRID(SRID);
+			return point;
+		} catch (ParseException exception) {
+			throw new RegraNegocioException("WKT inválido: " + exception.getMessage());
+		}
+	}
+
+	public static void validarCoordenadas(double latitude, double longitude) {
+		if (!Double.isFinite(latitude) || !Double.isFinite(longitude)) {
+			throw new RegraNegocioException("Coordenadas inválidas");
+		}
+		if (latitude < -90d || latitude > 90d || longitude < -180d || longitude > 180d) {
+			throw new RegraNegocioException("Coordenadas fora dos limites geográficos (WGS84)");
+		}
 	}
 
 	/** Point → GeoJSON (RFC 7946): coordinates = [longitude, latitude]. */

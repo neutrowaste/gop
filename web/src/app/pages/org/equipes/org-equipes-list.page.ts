@@ -42,7 +42,7 @@ export class OrgEquipesListPage implements OnInit {
   readonly formColaborador = this.fb.nonNullable.group({
     nome: ['', [Validators.required, Validators.maxLength(200)]],
     matricula: ['', [Validators.required, Validators.maxLength(60)]],
-    equipamentoId: [0, [Validators.required, Validators.min(1)]],
+    equipamentoId: [0],
   });
 
   readonly formLutocar = this.fb.nonNullable.group({
@@ -107,14 +107,14 @@ export class OrgEquipesListPage implements OnInit {
       this.formColaborador.reset({
         nome: colaborador.nome,
         matricula: colaborador.matricula,
-        equipamentoId: colaborador.equipamentoId,
+        equipamentoId: colaborador.equipamentoId ?? 0,
       });
     } else {
       this.editandoColaboradorId.set(null);
       this.formColaborador.reset({
         nome: '',
         matricula: '',
-        equipamentoId: this.lutocaresAtivos()[0]?.id ?? 0,
+        equipamentoId: 0,
       });
     }
     this.mostrarFormColaborador.set(true);
@@ -133,10 +133,11 @@ export class OrgEquipesListPage implements OnInit {
     this.salvando.set(true);
     this.erro.set(null);
     const raw = this.formColaborador.getRawValue();
+    const equipamentoId = Number(raw.equipamentoId);
     const body = {
       nome: raw.nome.trim(),
       matricula: raw.matricula.trim(),
-      equipamentoId: Number(raw.equipamentoId),
+      equipamentoId: equipamentoId > 0 ? equipamentoId : null,
       ativo: true,
     };
     const id = this.editandoColaboradorId();

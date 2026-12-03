@@ -29,4 +29,17 @@ public interface EmpresaModuloRepository extends JpaRepository<EmpresaModulo, Lo
 	List<EmpresaModulo> findByEmpresaIdWithModulo(@Param("empresaId") Long empresaId);
 
 	Optional<EmpresaModulo> findByEmpresaIdAndModuloId(Long empresaId, Long moduloId);
+
+	@Query("""
+		select count(em) > 0
+		from EmpresaModulo em
+		where em.empresa.id = :empresaId
+		  and upper(em.modulo.codigo) = upper(:codigoModulo)
+		  and em.habilitado = true
+		  and em.modulo.ativo = true
+		""")
+	boolean existsModuloHabilitado(
+		@Param("empresaId") Long empresaId,
+		@Param("codigoModulo") String codigoModulo
+	);
 }

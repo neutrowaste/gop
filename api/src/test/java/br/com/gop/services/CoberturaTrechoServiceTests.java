@@ -153,51 +153,189 @@ class CoberturaTrechoServiceTests {
 	}
 
 	@Test
-	void criaOcorrenciaDeOrdemVioladaQuandoConcluiForaDeSequencia() {
-		Empresa empresa = empresa(1L);
-		Escala escala = escala(10L, empresa, StatusEscala.PUBLICADA);
-		TrechoExecucao anterior = trechoExecucao(499L, escala, trecho(99L, "T-00"), 1);
-		anterior.setStatus(StatusTrecho.PLANEJADO);
-		TrechoExecucao atual = trechoExecucao(500L, escala, trecho(100L, "T-01"), 2);
-		TrechoExecucao posterior = trechoExecucao(501L, escala, trecho(101L, "T-02"), 3);
-		posterior.setStatus(StatusTrecho.PLANEJADO);
-
-		configurarEscalaEParametros(empresa, escala, 25.0, 80.0);
-		when(trechoExecucaoRepository.findByEscalaIdAndOrdemLessThanAndAtivoTrue(10L, 2))
-			.thenReturn(List.of(anterior));
-		when(trechoExecucaoRepository.findByEscalaIdAndOrdemGreaterThanAndAtivoTrue(10L, 2))
-			.thenReturn(List.of(posterior));
-
-		processarPonto(escala, atual, 0.10);
-		processarPonto(escala, atual, 0.50);
-		processarPonto(escala, atual, 0.95);
-
-		assertThat(atual.getStatus()).isEqualTo(StatusTrecho.EXECUTADO);
-		verify(ocorrenciaService).criarOrdemViolada(empresa, escala, equipamentoDa(escala), atual);
-	}
-
-	@Test
 	void naoCriaOcorrenciaQuandoConclusaoRespeitaOrdemCrescente() {
 		Empresa empresa = empresa(1L);
 		Escala escala = escala(10L, empresa, StatusEscala.PUBLICADA);
-		TrechoExecucao anterior = trechoExecucao(499L, escala, trecho(99L, "T-00"), 1);
-		anterior.setStatus(StatusTrecho.EXECUTADO);
-		TrechoExecucao atual = trechoExecucao(500L, escala, trecho(100L, "T-01"), 2);
-		TrechoExecucao posterior = trechoExecucao(501L, escala, trecho(101L, "T-02"), 3);
-		posterior.setStatus(StatusTrecho.PLANEJADO);
+		TrechoExecucao t1 = trechoExecucao(499L, escala, trecho(99L, "T-01"), 1);
+		TrechoExecucao t2 = trechoExecucao(500L, escala, trecho(100L, "T-02"), 2);
+		TrechoExecucao t3 = trechoExecucao(501L, escala, trecho(101L, "T-03"), 3);
+		TrechoExecucao t4 = trechoExecucao(502L, escala, trecho(102L, "T-04"), 4);
 
 		configurarEscalaEParametros(empresa, escala, 25.0, 80.0);
-		when(trechoExecucaoRepository.findByEscalaIdAndOrdemLessThanAndAtivoTrue(10L, 2))
-			.thenReturn(List.of(anterior));
-		when(trechoExecucaoRepository.findByEscalaIdAndOrdemGreaterThanAndAtivoTrue(10L, 2))
-			.thenReturn(List.of(posterior));
+		when(trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(10L))
+			.thenReturn(List.of(t1, t2, t3, t4));
 
-		processarPonto(escala, atual, 0.10);
-		processarPonto(escala, atual, 0.50);
-		processarPonto(escala, atual, 0.95);
+		concluirTrecho(escala, t1);
+		concluirTrecho(escala, t2);
+		concluirTrecho(escala, t3);
+		concluirTrecho(escala, t4);
 
-		assertThat(atual.getStatus()).isEqualTo(StatusTrecho.EXECUTADO);
+		assertThat(t4.getStatus()).isEqualTo(StatusTrecho.EXECUTADO);
 		verify(ocorrenciaService, never()).criarOrdemViolada(any(), any(), any(), any());
+	}
+
+	@Test
+	void naoCriaOcorrenciaQuandoEntraEmPossivelViolacaoERetornaAOrdemNormal() {
+		Empresa empresa = empresa(1L);
+		Escala escala = escala(10L, empresa, StatusEscala.PUBLICADA);
+		TrechoExecucao t1 = trechoExecucao(499L, escala, trecho(99L, "T-01"), 1);
+		TrechoExecucao t2 = trechoExecucao(500L, escala, trecho(100L, "T-02"), 2);
+		TrechoExecucao t3 = trechoExecucao(501L, escala, trecho(101L, "T-03"), 3);
+		TrechoExecucao t4 = trechoExecucao(502L, escala, trecho(102L, "T-04"), 4);
+
+		configurarEscalaEParametros(empresa, escala, 25.0, 80.0);
+		when(trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(10L))
+			.thenReturn(List.of(t1, t2, t3, t4));
+
+		// Conclui trecho 2 primeiro -> entra em possível violação (sem ocorrência)
+		concluirTrecho(escala, t2);
+		assertThat(t2.getStatus()).isEqualTo(StatusTrecho.EXECUTADO);
+		verify(ocorrenciaService, never()).criarOrdemViolada(any(), any(), any(), any());
+
+		// Volta para o trecho 1 -> retorna à ordem normal (sem ocorrência)
+		concluirTrecho(escala, t1);
+		concluirTrecho(escala, t3);
+		concluirTrecho(escala, t4);
+
+		verify(ocorrenciaService, never()).criarOrdemViolada(any(), any(), any(), any());
+	}
+
+	@Test
+	void criaOcorrenciaQuandoConcluiTrecho3AposComecarPeloTrecho2() {
+		Empresa empresa = empresa(1L);
+		Escala escala = escala(10L, empresa, StatusEscala.PUBLICADA);
+		TrechoExecucao t1 = trechoExecucao(499L, escala, trecho(99L, "T-01"), 1);
+		TrechoExecucao t2 = trechoExecucao(500L, escala, trecho(100L, "T-02"), 2);
+		TrechoExecucao t3 = trechoExecucao(501L, escala, trecho(101L, "T-03"), 3);
+		TrechoExecucao t4 = trechoExecucao(502L, escala, trecho(102L, "T-04"), 4);
+
+		configurarEscalaEParametros(empresa, escala, 25.0, 80.0);
+		when(trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(10L))
+			.thenReturn(List.of(t1, t2, t3, t4));
+
+		// Conclui trecho 2 primeiro -> possível violação, ainda não gera ocorrência
+		concluirTrecho(escala, t2);
+		verify(ocorrenciaService, never()).criarOrdemViolada(any(), any(), any(), any());
+
+		// Conclui trecho 3 sem fazer o 1 -> confirma violação e gera ocorrência
+		concluirTrecho(escala, t3);
+		assertThat(t3.getStatus()).isEqualTo(StatusTrecho.EXECUTADO);
+		verify(ocorrenciaService).criarOrdemViolada(empresa, escala, equipamentoDa(escala), t3);
+	}
+
+	@Test
+	void criaOcorrenciaQuandoExecutaPlanoDe3TrechosEmOrdemDecrescente() {
+		Empresa empresa = empresa(1L);
+		Escala escala = escala(10L, empresa, StatusEscala.PUBLICADA);
+		TrechoExecucao t1 = trechoExecucao(499L, escala, trecho(99L, "T-01"), 1);
+		TrechoExecucao t2 = trechoExecucao(500L, escala, trecho(100L, "T-02"), 2);
+		TrechoExecucao t3 = trechoExecucao(501L, escala, trecho(101L, "T-03"), 3);
+
+		configurarEscalaEParametros(empresa, escala, 25.0, 80.0);
+		when(trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(10L))
+			.thenReturn(List.of(t1, t2, t3));
+
+		// Começa pelo trecho 3 -> não é mais considerado correto; entra em possível violação
+		concluirTrecho(escala, t3);
+		verify(ocorrenciaService, never()).criarOrdemViolada(any(), any(), any(), any());
+
+		// Continua em ordem decrescente pelo trecho 2 (sem ter feito o 1) -> gera ocorrência
+		concluirTrecho(escala, t2);
+		verify(ocorrenciaService).criarOrdemViolada(empresa, escala, equipamentoDa(escala), t2);
+	}
+
+	@Test
+	void naoCriaOcorrenciaQuandoComecaPeloTrecho3ERetornaParaOrdemNormal() {
+		Empresa empresa = empresa(1L);
+		Escala escala = escala(10L, empresa, StatusEscala.PUBLICADA);
+		TrechoExecucao t1 = trechoExecucao(499L, escala, trecho(99L, "T-01"), 1);
+		TrechoExecucao t2 = trechoExecucao(500L, escala, trecho(100L, "T-02"), 2);
+		TrechoExecucao t3 = trechoExecucao(501L, escala, trecho(101L, "T-03"), 3);
+
+		configurarEscalaEParametros(empresa, escala, 25.0, 80.0);
+		when(trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(10L))
+			.thenReturn(List.of(t1, t2, t3));
+
+		concluirTrecho(escala, t3);
+		concluirTrecho(escala, t1);
+		concluirTrecho(escala, t2);
+
+		verify(ocorrenciaService, never()).criarOrdemViolada(any(), any(), any(), any());
+	}
+
+	@Test
+	void criaOcorrenciaQuandoRetomaPelo1MasContinuaPulandoTrecho2Pendente() {
+		Empresa empresa = empresa(1L);
+		Escala escala = escala(10L, empresa, StatusEscala.PUBLICADA);
+		TrechoExecucao t1 = trechoExecucao(499L, escala, trecho(99L, "T-01"), 1);
+		TrechoExecucao t2 = trechoExecucao(500L, escala, trecho(100L, "T-02"), 2);
+		TrechoExecucao t3 = trechoExecucao(501L, escala, trecho(101L, "T-03"), 3);
+		TrechoExecucao t4 = trechoExecucao(502L, escala, trecho(102L, "T-04"), 4);
+
+		configurarEscalaEParametros(empresa, escala, 25.0, 80.0);
+		when(trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(10L))
+			.thenReturn(List.of(t1, t2, t3, t4));
+
+		concluirTrecho(escala, t3);
+		concluirTrecho(escala, t1);
+		verify(ocorrenciaService, never()).criarOrdemViolada(any(), any(), any(), any());
+
+		// Ainda falta trecho 2 e trecho 3 já foi executado -> concluir trecho 4 confirma violação
+		concluirTrecho(escala, t4);
+		verify(ocorrenciaService).criarOrdemViolada(empresa, escala, equipamentoDa(escala), t4);
+	}
+
+	@Test
+	void naoContaTrechoJustificadoComoPossivelViolacaoAnterior() {
+		Empresa empresa = empresa(1L);
+		Escala escala = escala(10L, empresa, StatusEscala.PUBLICADA);
+		TrechoExecucao t1 = trechoExecucao(499L, escala, trecho(99L, "T-01"), 1);
+		TrechoExecucao t2 = trechoExecucao(500L, escala, trecho(100L, "T-02"), 2);
+		t2.setStatus(StatusTrecho.JUSTIFICADO);
+		TrechoExecucao t3 = trechoExecucao(501L, escala, trecho(101L, "T-03"), 3);
+		TrechoExecucao t4 = trechoExecucao(502L, escala, trecho(102L, "T-04"), 4);
+
+		configurarEscalaEParametros(empresa, escala, 25.0, 80.0);
+		when(trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(10L))
+			.thenReturn(List.of(t1, t2, t3, t4));
+
+		// Trecho 2 foi justificado manualmente; concluir trecho 3 pulando 1 entra só em possível violação
+		concluirTrecho(escala, t3);
+		verify(ocorrenciaService, never()).criarOrdemViolada(any(), any(), any(), any());
+
+		// Se o próximo também não for o 1 (trecho 4), confirma violação
+		concluirTrecho(escala, t4);
+		verify(ocorrenciaService).criarOrdemViolada(empresa, escala, equipamentoDa(escala), t4);
+	}
+
+	@Test
+	void resolveAutomaticamenteOcorrenciaQuandoRetornaParaTrecho1AposViolacao() {
+		Empresa empresa = empresa(1L);
+		Escala escala = escala(10L, empresa, StatusEscala.PUBLICADA);
+		TrechoExecucao t1 = trechoExecucao(499L, escala, trecho(99L, "T-01"), 1);
+		TrechoExecucao t2 = trechoExecucao(500L, escala, trecho(100L, "T-02"), 2);
+		TrechoExecucao t3 = trechoExecucao(501L, escala, trecho(101L, "T-03"), 3);
+		TrechoExecucao t4 = trechoExecucao(502L, escala, trecho(102L, "T-04"), 4);
+
+		configurarEscalaEParametros(empresa, escala, 25.0, 80.0);
+		when(trechoExecucaoRepository.findByEscalaIdAndAtivoTrueOrderByOrdemAsc(10L))
+			.thenReturn(List.of(t1, t2, t3, t4));
+
+		// Conclui 2 (possível violação) e depois 3 (gera ocorrência)
+		concluirTrecho(escala, t2);
+		concluirTrecho(escala, t3);
+		verify(ocorrenciaService).criarOrdemViolada(empresa, escala, equipamentoDa(escala), t3);
+		verify(ocorrenciaService, never()).resolverAutomaticamenteOrdemViolada(any(), any());
+
+		// Volta e conclui o trecho 1 -> primeira pendência passa a ser 4; solicita auto-fechamento
+		concluirTrecho(escala, t1);
+		verify(ocorrenciaService).resolverAutomaticamenteOrdemViolada(10L, 4);
+	}
+
+	private void concluirTrecho(Escala escala, TrechoExecucao execucao) {
+		processarPonto(escala, execucao, 0.10);
+		processarPonto(escala, execucao, 0.50);
+		processarPonto(escala, execucao, 0.95);
 	}
 
 	private void configurarEscalaEParametros(Empresa empresa, Escala escala, double buffer, double limiar) {

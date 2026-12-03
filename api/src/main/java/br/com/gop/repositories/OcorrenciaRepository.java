@@ -6,6 +6,7 @@ import br.com.gop.models.TipoOcorrencia;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface OcorrenciaRepository extends JpaRepository<Ocorrencia, Long>, JpaSpecificationExecutor<Ocorrencia> {
@@ -13,6 +14,12 @@ public interface OcorrenciaRepository extends JpaRepository<Ocorrencia, Long>, J
 	Optional<Ocorrencia> findByIdAndEmpresaId(Long id, Long empresaId);
 
 	boolean existsByTrechoExecucaoIdAndTipoAndStatus(Long trechoExecucaoId, TipoOcorrencia tipo, StatusOcorrencia status);
+
+	List<Ocorrencia> findByEscalaIdAndTipoAndStatus(
+		Long escalaId,
+		TipoOcorrencia tipo,
+		StatusOcorrencia status
+	);
 
 	Optional<Ocorrencia> findByEscalaIdAndEquipamentoIdAndTipoAndStatus(
 		Long escalaId,

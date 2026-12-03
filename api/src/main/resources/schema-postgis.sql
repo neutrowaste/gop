@@ -75,3 +75,14 @@ END $$;;
 ALTER TABLE IF EXISTS escala ALTER COLUMN data DROP NOT NULL;;
 ALTER TABLE IF EXISTS escala ADD COLUMN IF NOT EXISTS tipo varchar(20);;
 UPDATE escala SET tipo = 'AVULSA' WHERE tipo IS NULL;;
+
+-- Colaborador pode atuar em serviços sem rastreador individual (ex.: Papeleiras — PAP-001).
+ALTER TABLE IF EXISTS colaborador ALTER COLUMN equipamento_id DROP NOT NULL;;
+
+-- Índice espacial GiST para papeleiras (criado quando a tabela já existir).
+DO $$
+BEGIN
+	IF to_regclass('public.papeleira') IS NOT NULL THEN
+		CREATE INDEX IF NOT EXISTS idx_papeleira_geom ON papeleira USING GIST (geom);
+	END IF;
+END $$;;

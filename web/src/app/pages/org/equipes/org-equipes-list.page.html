@@ -86,13 +86,13 @@
           />
         </div>
         <div class="space-y-1">
-          <label class="text-xs text-slate-500" for="lutocarColaborador">Lutocar</label>
+          <label class="text-xs text-slate-500" for="lutocarColaborador">Lutocar (opcional para Papeleiras)</label>
           <select
             id="lutocarColaborador"
             formControlName="equipamentoId"
             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-navy-600"
           >
-            <option [ngValue]="0" disabled>Selecione</option>
+            <option [ngValue]="0">Sem lutocar</option>
             @for (lutocar of lutocaresAtivos(); track lutocar.id) {
               <option [ngValue]="lutocar.id">{{ lutocar.codigo }}</option>
             }
@@ -128,7 +128,7 @@
             <div>
               <p class="font-medium text-slate-900">{{ colaborador.nome }}</p>
               <p class="text-xs text-slate-500">
-                {{ colaborador.matricula }} · {{ colaborador.equipamentoCodigo }}
+                {{ colaborador.matricula }} · {{ colaborador.equipamentoCodigo || 'Sem lutocar' }}
               </p>
             </div>
             <div class="flex items-center gap-2">

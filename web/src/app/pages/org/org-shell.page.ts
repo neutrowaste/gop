@@ -35,6 +35,10 @@ export class OrgShellPage implements OnInit, OnDestroy {
     return this.autenticacao.temAcessoMenu(codigo);
   }
 
+  temModulo(codigo: string): boolean {
+    return this.autenticacao.temModulo(codigo);
+  }
+
   ngOnInit(): void {
     this.orgApi.listarModulosContratados().subscribe({
       next: (modulos) => this.servicos.set(modulos),

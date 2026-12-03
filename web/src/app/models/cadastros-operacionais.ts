@@ -125,15 +125,15 @@ export interface Colaborador {
   id: number;
   nome: string;
   matricula: string;
-  equipamentoId: number;
-  equipamentoCodigo: string;
+  equipamentoId: number | null;
+  equipamentoCodigo: string | null;
   ativo: boolean;
 }
 
 export interface ColaboradorRequest {
   nome: string;
   matricula: string;
-  equipamentoId: number;
+  equipamentoId: number | null;
   ativo?: boolean | null;
 }
 

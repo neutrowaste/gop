@@ -784,13 +784,16 @@ public class EscalaService {
 	private EscalaResponse paraResponse(Escala escala) {
 		List<EscalaColaboradorResponse> colaboradores = escala.getColaboradores().stream()
 			.sorted(Comparator.comparing(Colaborador::getNome, String.CASE_INSENSITIVE_ORDER))
-			.map(colaborador -> new EscalaColaboradorResponse(
-				colaborador.getId(),
-				colaborador.getNome(),
-				colaborador.getMatricula(),
-				colaborador.getEquipamento().getId(),
-				colaborador.getEquipamento().getCodigo()
-			))
+			.map(colaborador -> {
+				Equipamento equipamento = colaborador.getEquipamento();
+				return new EscalaColaboradorResponse(
+					colaborador.getId(),
+					colaborador.getNome(),
+					colaborador.getMatricula(),
+					equipamento == null ? null : equipamento.getId(),
+					equipamento == null ? null : equipamento.getCodigo()
+				);
+			})
 			.collect(Collectors.toList());
 		List<DayOfWeek> diasSemana = escala.getDiasSemana().stream()
 			.sorted()
