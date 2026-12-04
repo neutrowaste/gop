@@ -198,6 +198,7 @@ export class CadastrosOperacionaisApiService {
     setorId?: number;
     status?: StatusEscala;
     tipo?: TipoEscala;
+    moduloCodigo?: string;
   }): Observable<Escala[]> {
     let params = new HttpParams();
     if (filtros?.data) {
@@ -211,6 +212,9 @@ export class CadastrosOperacionaisApiService {
     }
     if (filtros?.tipo) {
       params = params.set('tipo', filtros.tipo);
+    }
+    if (filtros?.moduloCodigo) {
+      params = params.set('moduloCodigo', filtros.moduloCodigo);
     }
     return this.http.get<Escala[]>(`${this.base}/escalas`, { params });
   }

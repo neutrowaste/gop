@@ -39,4 +39,19 @@ public interface ChecklistVersaoRepository extends JpaRepository<ChecklistVersao
 	Optional<ChecklistVersao> findTopByModeloIdOrderByNumeroVersaoDesc(Long modeloId);
 
 	List<ChecklistVersao> findByModeloIdAndStatus(Long modeloId, StatusVersaoChecklist status);
+
+	@Query("""
+		select v
+		from ChecklistVersao v
+		join fetch v.modelo m
+		where v.empresa.id = :empresaId
+		  and v.status = br.com.gop.models.StatusVersaoChecklist.PUBLICADA
+		  and m.ativo = true
+		  and (:tipoServico is null or m.tipoServico = :tipoServico)
+		order by m.nome asc, v.numeroVersao desc
+		""")
+	List<ChecklistVersao> findPublicadasPorEmpresaETipo(
+		@Param("empresaId") Long empresaId,
+		@Param("tipoServico") br.com.gop.models.TipoServicoPapeleira tipoServico
+	);
 }

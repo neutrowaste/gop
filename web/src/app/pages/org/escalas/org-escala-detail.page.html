@@ -12,9 +12,17 @@
   } @else if (escala(); as item) {
     <header class="mt-4 mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
-        <p class="text-xs font-medium uppercase tracking-[0.16em] text-navy-600">
-          Escala · {{ tipoLabels[item.tipo] }}
-        </p>
+        <div class="flex flex-wrap items-center gap-2">
+          <p class="text-xs font-medium uppercase tracking-[0.16em] text-navy-600">
+            Escala · {{ tipoLabels[item.tipo] }}
+          </p>
+          <span
+            class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+            [class]="ehPapeleiras() ? 'bg-emerald-50 text-emerald-800' : 'bg-sky-50 text-sky-800'"
+          >
+            {{ ehPapeleiras() ? 'Coleta de Papeleiras' : 'Varrição' }}
+          </span>
+        </div>
         <h2 class="mt-1 text-2xl font-semibold tracking-tight text-slate-900">
           @if (modeloFrequencia()) {
             {{ rotuloDias(item) }} · {{ turnoLabels[item.turno] }}
@@ -26,7 +34,17 @@
           {{ item.setorNome }} · {{ resumoColaboradores(item) }}
         </p>
       </div>
-      <div class="flex flex-col items-end gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        @if (ehPapeleiras() && item.ativo && item.status === 'RASCUNHO' && !modeloFrequencia()) {
+          <button
+            type="button"
+            class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
+            [disabled]="salvando()"
+            (click)="publicarEscala()"
+          >
+            Publicar escala e demandas
+          </button>
+        }
         @if (!item.ativo) {
           <span class="admin-badge-off">Cancelada</span>
         } @else if (modeloFrequencia()) {
@@ -48,26 +66,24 @@
 
     @if (modeloFrequencia() && item.ativo) {
       <div class="mb-4 rounded-lg border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-800">
-        Frequência ativa: o motor recebe automaticamente a escala nos dias marcados. Troque os
-        colaboradores quando precisar; a equipe de hoje também é atualizada.
+        @if (ehPapeleiras()) {
+          Frequência ativa de Papeleiras: às 00:05 dos dias marcados o sistema gera a escala publicada e as demandas individuais no app do supervisor sem duplicidade.
+        } @else {
+          Frequência ativa: o motor recebe automaticamente a escala nos dias marcados. Troque os colaboradores quando precisar; a equipe de hoje também é atualizada.
+        }
       </div>
     }
-    @if (instanciaFrequencia() && item.ativo) {
-      <!-- <div class="mb-4 rounded-lg border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-800">
-        Escala do dia gerada pela frequência.
-        <a
-          [routerLink]="['/org/escalas', item.origemId]"
-          class="font-medium text-navy-900 underline decoration-navy-300 underline-offset-2"
-        >
-          Abrir o modelo recorrente
+    @if (instanciaFrequencia() && item.ativo && item.origemId) {
+      <div class="mb-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+        Escala do dia gerada automaticamente pela frequência.
+        <a [routerLink]="['/org/escalas', item.origemId]" class="ml-1 font-semibold text-navy-800 underline">
+          Abrir modelo recorrente
         </a>
-        para alterar os trechos do plano. Trocar colaboradores aqui atualiza também o modelo.
-      </div> -->
+      </div>
     }
-    @if (item.tipo === 'AVULSA' && item.ativo) {
+    @if (item.tipo === 'AVULSA' && item.ativo && !ehPapeleiras()) {
       <div class="mb-4 rounded-lg border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-800">
-        Escala avulsa deste dia: o motor já pode processar as posições. Colaboradores e o plano de
-        trechos podem ser ajustados.
+        Escala avulsa deste dia: o motor já pode processar as posições. Colaboradores e o plano de trechos podem ser ajustados.
       </div>
     }
 
@@ -137,51 +153,73 @@
           </select>
         </div>
       </div>
-      <div class="space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-sm font-medium text-slate-700">Colaboradores</p>
-          <label class="inline-flex items-center gap-2 text-xs text-slate-600">
-            <input
-              type="checkbox"
-              class="rounded border-slate-300"
-              [disabled]="!editavel()"
-              [checked]="todosColaboradoresSelecionados()"
-              (change)="toggleTodosColaboradores($any($event.target).checked)"
-            />
-            Adicionar os colaboradores registrados
-          </label>
-        </div>
-        @if (colaboradores().length === 0) {
-          <p class="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-sm text-slate-500">
-            Nenhum colaborador cadastrado.
-          </p>
-        } @else {
-          <ul class="max-h-56 space-y-1 overflow-auto rounded-lg border border-slate-200 p-3">
-            @for (colaborador of colaboradores(); track colaborador.id) {
-              <li>
-                <label class="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    class="mt-0.5 rounded border-slate-300"
-                    [disabled]="!editavel()"
-                    [checked]="colaboradoresSelecionados().includes(colaborador.id)"
-                    (change)="toggleColaborador(colaborador.id, $any($event.target).checked)"
-                  />
-                  <span>
-                    <span class="font-medium text-slate-900">{{ colaborador.nome }}</span>
-                    <span class="block text-xs text-slate-500">
-                      {{ colaborador.matricula }} · {{ colaborador.equipamentoCodigo }}
-                    </span>
-                  </span>
-                </label>
-              </li>
+
+      @if (ehPapeleiras()) {
+        <div class="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
+          <p class="font-semibold text-slate-800">Configuração da visita de Papeleiras</p>
+          <div class="flex flex-wrap gap-1.5">
+            @for (srv of item.papeleiraServicos ?? []; track srv.tipoServico) {
+              <span class="rounded bg-white px-2.5 py-1 font-medium text-slate-700 shadow-xs ring-1 ring-slate-200">
+                {{ tipoServicoPapLabels[srv.tipoServico] }} · {{ srv.checklistModeloCodigo }} (v{{ srv.checklistNumeroVersao }})
+              </span>
             }
-          </ul>
-        }
-        @if (form.controls.colaboradorIds.touched && form.controls.colaboradorIds.invalid) {
-          <p class="text-xs text-rose-600">Selecione ao menos um colaborador.</p>
-        }
-      </div>
+          </div>
+          @if (item.papeleiraModoSelecao) {
+            <p class="text-slate-600">
+              Critério de pontos: <strong>{{ modoSelecaoPapLabels[item.papeleiraModoSelecao] }}</strong>
+              @if (item.papeleiraModoSelecao === 'MANUAL' && item.papeleiraIds?.length) {
+                ({{ item.papeleiraIds?.length }} papeleira(s))
+              }
+            </p>
+          }
+        </div>
+      } @else {
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sm font-medium text-slate-700">Colaboradores</p>
+            <label class="inline-flex items-center gap-2 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                class="rounded border-slate-300"
+                [disabled]="!editavel()"
+                [checked]="todosColaboradoresSelecionados()"
+                (change)="toggleTodosColaboradores($any($event.target).checked)"
+              />
+              Adicionar os colaboradores registrados
+            </label>
+          </div>
+          @if (colaboradores().length === 0) {
+            <p class="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-sm text-slate-500">
+              Nenhum colaborador cadastrado.
+            </p>
+          } @else {
+            <ul class="max-h-56 space-y-1 overflow-auto rounded-lg border border-slate-200 p-3">
+              @for (colaborador of colaboradores(); track colaborador.id) {
+                <li>
+                  <label class="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      class="mt-0.5 rounded border-slate-300"
+                      [disabled]="!editavel()"
+                      [checked]="colaboradoresSelecionados().includes(colaborador.id)"
+                      (change)="toggleColaborador(colaborador.id, $any($event.target).checked)"
+                    />
+                    <span>
+                      <span class="font-medium text-slate-900">{{ colaborador.nome }}</span>
+                      <span class="block text-xs text-slate-500">
+                        {{ colaborador.matricula }} · {{ colaborador.equipamentoCodigo || 'Sem Lutocar' }}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              }
+            </ul>
+          }
+          @if (form.controls.colaboradorIds.touched && form.controls.colaboradorIds.invalid) {
+            <p class="text-xs text-rose-600">Selecione ao menos um colaborador.</p>
+          }
+        </div>
+      }
 
       <div class="flex flex-wrap gap-2 pt-2">
         @if (editavel()) {
@@ -199,167 +237,411 @@
       </div>
     </form>
 
-    <section class="mt-10 max-w-4xl">
-      <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 class="text-lg font-semibold text-slate-900">
-            @if (modeloFrequencia()) {
-              Plano de trechos
-            } @else {
-              Trechos do dia
-            }
-          </h3>
-          <p class="mt-1 text-sm text-slate-500">
-            @if (modeloFrequencia()) {
-              Plano recorrente copiado para cada dia gerado. Alterações valem para os próximos dias.
-            } @else if (instanciaFrequencia()) {
-              Progresso do motor neste dia. Para mudar quais trechos entram no plano, edite o modelo da frequência.
-            } @else {
-              Plano de execução (RN-001): trechos e ordem que o motor de cobertura valida ao processar o GPS.
-            }
-          </p>
-        </div>
-        @if (planoEditavel()) {
-          <button type="button" class="admin-btn-secondary" (click)="abrirFormTrecho()">
-            <i class="ph ph-plus" aria-hidden="true"></i>
-            Adicionar trecho
-          </button>
-        }
-      </header>
+    <!-- ===== SEÇÃO ESPECÍFICA DE PAPELEIRAS: DEMANDAS DO DIA ===== -->
+    @if (ehPapeleiras()) {
+      @if (!modeloFrequencia()) {
+        <section class="mt-10 max-w-5xl">
+          <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-semibold text-slate-900">Demandas de Papeleiras desta escala</h3>
+              <p class="mt-1 text-sm text-slate-500">
+                Cada ponto e serviço gera uma demanda individual para o app do supervisor. Reprogramações e cancelamentos preservam motivo e auditoria.
+              </p>
+            </div>
+          </header>
 
-      @if (erroPlano(); as mensagem) {
-        <div class="admin-alert-error mb-4">{{ mensagem }}</div>
+          @if (erroDemandasPap(); as msg) {
+            <div class="admin-alert-error mb-4">{{ msg }}</div>
+          }
+
+          @if (carregandoDemandasPap()) {
+            <p class="text-sm text-slate-500">Carregando demandas…</p>
+          } @else if (planejamentoPap(); as plan) {
+            <div class="mb-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <div class="rounded-lg border border-slate-200 bg-white p-3">
+                <p class="text-[11px] uppercase text-slate-500">Total</p>
+                <p class="mt-1 text-xl font-semibold tabular-nums text-slate-900">{{ plan.totalDemandas }}</p>
+              </div>
+              <div class="rounded-lg border border-sky-200 bg-sky-50/70 p-3">
+                <p class="text-[11px] uppercase text-sky-700">Programadas</p>
+                <p class="mt-1 text-xl font-semibold tabular-nums text-sky-900">{{ plan.demandasProgramadas }}</p>
+              </div>
+              <div class="rounded-lg border border-indigo-200 bg-indigo-50/70 p-3">
+                <p class="text-[11px] uppercase text-indigo-700">Em execução</p>
+                <p class="mt-1 text-xl font-semibold tabular-nums text-indigo-900">{{ plan.demandasEmExecucao }}</p>
+              </div>
+              <div class="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3">
+                <p class="text-[11px] uppercase text-emerald-700">Concluídas</p>
+                <p class="mt-1 text-xl font-semibold tabular-nums text-emerald-900">{{ plan.demandasConcluidas }}</p>
+              </div>
+              <div class="rounded-lg border border-amber-200 bg-amber-50/70 p-3">
+                <p class="text-[11px] uppercase text-amber-800">Não realizadas</p>
+                <p class="mt-1 text-xl font-semibold tabular-nums text-amber-900">{{ plan.demandasNaoRealizadas }}</p>
+              </div>
+              <div class="rounded-lg border border-rose-200 bg-rose-50/70 p-3">
+                <p class="text-[11px] uppercase text-rose-700">Canceladas</p>
+                <p class="mt-1 text-xl font-semibold tabular-nums text-rose-900">{{ plan.demandasCanceladas }}</p>
+              </div>
+            </div>
+
+            <div class="admin-table-wrap">
+              <table class="w-full text-left text-xs">
+                <thead class="border-b border-slate-200 bg-slate-50 uppercase text-slate-500">
+                  <tr>
+                    <th class="px-3 py-3">Papeleira</th>
+                    <th class="px-3 py-3">Serviço / Checklist</th>
+                    <th class="px-3 py-3">Previsão / Vencimento</th>
+                    <th class="px-3 py-3">Supervisor</th>
+                    <th class="px-3 py-3">Status</th>
+                    <th class="px-3 py-3 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 bg-white">
+                  @for (dem of plan.demandas; track dem.id) {
+                    <tr class="hover:bg-slate-50/70">
+                      <td class="px-3 py-2.5">
+                        <a
+                          [routerLink]="['/org/papeleiras', dem.papeleiraId]"
+                          class="font-mono font-semibold text-navy-800 hover:underline"
+                        >
+                          {{ dem.papeleiraCodigo }}
+                        </a>
+                        <span class="block text-[11px] text-slate-500">
+                          {{ dem.papeleiraEndereco || 'Sem endereço' }}
+                        </span>
+                      </td>
+                      <td class="px-3 py-2.5">
+                        <span class="font-medium text-slate-800">{{ tipoServicoPapLabels[dem.tipoServico] }}</span>
+                        <span class="block text-[11px] text-slate-500">
+                          {{ dem.checklistModeloNome }} (v{{ dem.checklistNumeroVersao }})
+                        </span>
+                      </td>
+                      <td class="px-3 py-2.5">
+                        <span class="font-mono font-medium text-slate-800">{{ dem.dataPrevista }}</span>
+                        <span class="ml-1 text-slate-500">{{ turnoLabels[dem.turno] }}</span>
+                        @if (dem.dataVencimento) {
+                          <span class="block text-[11px]" [class]="classeSituacaoPrazo(dem.situacaoPrazo)">
+                            Venc.: {{ dem.dataVencimento }} ({{ situacaoPrazoLabels[dem.situacaoPrazo] }})
+                          </span>
+                        }
+                      </td>
+                      <td class="px-3 py-2.5 text-slate-700">{{ dem.supervisorNome }}</td>
+                      <td class="px-3 py-2.5">
+                        <span
+                          class="inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                          [class]="classeStatusDemanda(dem.status)"
+                        >
+                          {{ statusDemandaLabels[dem.status] }}
+                        </span>
+                        @if (dem.motivoReprogramacao) {
+                          <span class="mt-0.5 block text-[10px] text-slate-400">
+                            Reprog.: {{ dem.motivoReprogramacao }}
+                          </span>
+                        }
+                        @if (dem.motivoCancelamento) {
+                          <span class="mt-0.5 block text-[10px] text-rose-500">
+                            Cancel.: {{ dem.motivoCancelamento }}
+                          </span>
+                        }
+                      </td>
+                      <td class="px-3 py-2.5 text-right">
+                        @if (podeAlterarDemanda(dem)) {
+                          <div class="inline-flex gap-1.5">
+                            <button
+                              type="button"
+                              class="rounded border border-slate-300 px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-50"
+                              (click)="abrirReprogramarDemanda(dem)"
+                            >
+                              Reprogramar
+                            </button>
+                            <button
+                              type="button"
+                              class="rounded border border-rose-200 px-2 py-1 text-[11px] text-rose-700 hover:bg-rose-50"
+                              (click)="abrirCancelarDemanda(dem)"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        } @else {
+                          <span class="text-[11px] text-slate-400">—</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="admin-card border-dashed px-4 py-8 text-center text-sm text-slate-500">
+              Nenhuma demanda materializada nesta escala (nenhuma papeleira elegível na data ou todos os pontos já possuíam demanda ativa).
+            </div>
+          }
+        </section>
       }
-
-      @if (!item.ativo) {
-        <div class="mb-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-          Escala cancelada: o plano não pode mais ser editado.
-        </div>
-      }
-
-      @if (mostrarFormTrecho()) {
-        <form
-          class="admin-card mb-4 grid gap-3 p-4 sm:grid-cols-[1fr_120px_auto]"
-          [formGroup]="formTrecho"
-          (ngSubmit)="adicionarTrecho()"
-        >
-          <div class="space-y-1">
-            <label class="text-xs font-medium text-slate-500" for="trechoId">Trecho</label>
-            <select id="trechoId" formControlName="trechoId" class="admin-input">
-              <option [ngValue]="0" disabled>Selecione</option>
-              @for (trecho of trechosNaoAdicionados(); track trecho.id) {
-                <option [ngValue]="trecho.id">{{ trecho.codigo }}{{ trecho.ruaNome ? ' · ' + trecho.ruaNome : '' }}</option>
+    } @else {
+      <!-- ===== SEÇÃO ESPECÍFICA DE VARRIÇÃO: TRECHOS DO DIA ===== -->
+      <section class="mt-10 max-w-4xl">
+        <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-lg font-semibold text-slate-900">
+              @if (modeloFrequencia()) {
+                Plano de trechos
+              } @else {
+                Trechos do dia
               }
-            </select>
+            </h3>
+            <p class="mt-1 text-sm text-slate-500">
+              @if (modeloFrequencia()) {
+                Plano recorrente copiado para cada dia gerado. Alterações valem para os próximos dias.
+              } @else if (instanciaFrequencia()) {
+                Progresso do motor neste dia. Para mudar quais trechos entram no plano, edite o modelo da frequência.
+              } @else {
+                Plano de execução (RN-001): trechos e ordem que o motor de cobertura valida ao processar o GPS.
+              }
+            </p>
           </div>
-          <div class="space-y-1">
-            <label class="text-xs font-medium text-slate-500" for="ordemTrecho">Ordem</label>
-            <input id="ordemTrecho" type="number" min="1" formControlName="ordem" class="admin-input" />
-          </div>
-          <div class="flex items-end gap-2">
-            <button type="submit" class="admin-btn-primary" [disabled]="salvandoPlano()">
-              <i class="ph ph-check" aria-hidden="true"></i>
-            </button>
-            <button type="button" class="admin-btn-secondary" (click)="fecharFormTrecho()">
-              <i class="ph ph-x" aria-hidden="true"></i>
-            </button>
-          </div>
-        </form>
-      }
-
-      @if (carregandoPlano()) {
-        <p class="text-sm text-slate-500">Carregando plano…</p>
-      } @else if (trechosDoDia().length === 0) {
-        <div class="admin-card border-dashed px-4 py-10 text-center">
-          <i class="ph ph-path text-3xl text-slate-300" aria-hidden="true"></i>
-          <p class="mt-3 text-sm text-slate-500">
-            @if (modeloFrequencia()) {
-              Nenhum trecho no plano recorrente ainda.
-            } @else if (instanciaFrequencia()) {
-              Nenhum trecho neste dia. Adicione o plano no modelo da frequência.
-            } @else {
-              Nenhum trecho no plano deste dia ainda.
-            }
-          </p>
           @if (planoEditavel()) {
-            <button type="button" class="admin-btn-primary mt-4" (click)="abrirFormTrecho()">
+            <button type="button" class="admin-btn-secondary" (click)="abrirFormTrecho()">
               <i class="ph ph-plus" aria-hidden="true"></i>
               Adicionar trecho
             </button>
-          } @else if (instanciaFrequencia() && item.origemId && item.ativo) {
-            <a [routerLink]="['/org/escalas', item.origemId]" class="admin-btn-primary mt-4">
-              Abrir frequência e adicionar trechos
-            </a>
           }
-        </div>
-      } @else {
-        <div class="admin-table-wrap">
-          <table class="w-full text-left text-sm">
-            <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th class="px-4 py-3 font-medium">Ordem</th>
-                <th class="px-4 py-3 font-medium">Trecho</th>
-                <th class="px-4 py-3 font-medium">Status</th>
-                <th class="px-4 py-3 font-medium">Progresso</th>
-                <th class="px-4 py-3 font-medium">Início/Meio/Fim</th>
-                <th class="px-4 py-3 font-medium"></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              @for (trecho of trechosDoDia(); track trecho.id) {
-                <tr class="hover:bg-slate-50">
-                  <td class="px-4 py-3 text-slate-700">
-                    @if (planoEditavel()) {
-                      <input
-                        type="number"
-                        min="1"
-                        class="admin-input w-16 px-2 py-1"
-                        [value]="trecho.ordem"
-                        (change)="atualizarOrdem(trecho, $any($event.target).value)"
-                      />
-                    } @else {
-                      {{ trecho.ordem }}
-                    }
-                  </td>
-                  <td class="px-4 py-3">
-                    <p class="font-medium text-slate-900">{{ trecho.trechoCodigo }}</p>
-                    <p class="text-xs text-slate-500">{{ trecho.ruaNome || '—' }}</p>
-                  </td>
-                  <td class="px-4 py-3">
-                    @if (trecho.status === 'EXECUTADO' || trecho.status === 'JUSTIFICADO') {
-                      <span class="admin-badge-ok">{{ trecho.status }}</span>
-                    } @else if (trecho.status === 'SUSPEITO' || trecho.status === 'FORA_DA_ROTA') {
-                      <span class="admin-badge-warn">{{ trecho.status }}</span>
-                    } @else {
-                      <span class="admin-badge-info">{{ trecho.status }}</span>
-                    }
-                  </td>
-                  <td class="px-4 py-3 text-slate-700">
-                    {{ trecho.percentualExecutado | number: '1.0-1' }}%
-                    <span class="text-xs text-slate-400">({{ trecho.quantidadePosicoesValidas }} posições)</span>
-                  </td>
-                  <td class="px-4 py-3">
-                    <span [class.text-emerald-600]="trecho.tevePosicaoInicio" class="text-slate-300">●</span>
-                    <span [class.text-emerald-600]="trecho.tevePosicaoMeio" class="text-slate-300">●</span>
-                    <span [class.text-emerald-600]="trecho.tevePosicaoFim" class="text-slate-300">●</span>
-                  </td>
-                  <td class="px-4 py-3 text-right">
-                    @if (planoEditavel()) {
-                      <button
-                        type="button"
-                        class="text-sm font-medium text-rose-600 hover:text-rose-800"
-                        (click)="removerTrecho(trecho)"
-                      >
-                        Remover
-                      </button>
-                    }
-                  </td>
-                </tr>
+        </header>
+
+        @if (erroPlano(); as mensagem) {
+          <div class="admin-alert-error mb-4">{{ mensagem }}</div>
+        }
+
+        @if (!item.ativo) {
+          <div class="mb-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+            Escala cancelada: o plano não pode mais ser editado.
+          </div>
+        }
+
+        @if (mostrarFormTrecho()) {
+          <form
+            class="admin-card mb-4 grid gap-3 p-4 sm:grid-cols-[1fr_120px_auto]"
+            [formGroup]="formTrecho"
+            (ngSubmit)="adicionarTrecho()"
+          >
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-slate-500" for="trechoId">Trecho</label>
+              <select id="trechoId" formControlName="trechoId" class="admin-input">
+                <option [ngValue]="0" disabled>Selecione</option>
+                @for (trecho of trechosNaoAdicionados(); track trecho.id) {
+                  <option [ngValue]="trecho.id">{{ trecho.codigo }}{{ trecho.ruaNome ? ' · ' + trecho.ruaNome : '' }}</option>
+                }
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-slate-500" for="ordemTrecho">Ordem</label>
+              <input id="ordemTrecho" type="number" min="1" formControlName="ordem" class="admin-input" />
+            </div>
+            <div class="flex items-end gap-2">
+              <button type="submit" class="admin-btn-primary" [disabled]="salvandoPlano()">
+                <i class="ph ph-check" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="admin-btn-secondary" (click)="fecharFormTrecho()">
+                <i class="ph ph-x" aria-hidden="true"></i>
+              </button>
+            </div>
+          </form>
+        }
+
+        @if (carregandoPlano()) {
+          <p class="text-sm text-slate-500">Carregando plano…</p>
+        } @else if (trechosDoDia().length === 0) {
+          <div class="admin-card border-dashed px-4 py-10 text-center">
+            <i class="ph ph-path text-3xl text-slate-300" aria-hidden="true"></i>
+            <p class="mt-3 text-sm text-slate-500">
+              @if (modeloFrequencia()) {
+                Nenhum trecho no plano recorrente ainda.
+              } @else if (instanciaFrequencia()) {
+                Nenhum trecho neste dia. Adicione o plano no modelo da frequência.
+              } @else {
+                Nenhum trecho no plano deste dia ainda.
               }
-            </tbody>
-          </table>
+            </p>
+            @if (planoEditavel()) {
+              <button type="button" class="admin-btn-primary mt-4" (click)="abrirFormTrecho()">
+                <i class="ph ph-plus" aria-hidden="true"></i>
+                Adicionar trecho
+              </button>
+            } @else if (instanciaFrequencia() && item.origemId && item.ativo) {
+              <a [routerLink]="['/org/escalas', item.origemId]" class="admin-btn-primary mt-4">
+                Abrir frequência e adicionar trechos
+              </a>
+            }
+          </div>
+        } @else {
+          <div class="admin-table-wrap">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th class="px-4 py-3 font-medium">Ordem</th>
+                  <th class="px-4 py-3 font-medium">Trecho</th>
+                  <th class="px-4 py-3 font-medium">Status</th>
+                  <th class="px-4 py-3 font-medium">Progresso</th>
+                  <th class="px-4 py-3 font-medium">Início/Meio/Fim</th>
+                  <th class="px-4 py-3 font-medium"></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                @for (trecho of trechosDoDia(); track trecho.id) {
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3 text-slate-700">
+                      @if (planoEditavel()) {
+                        <input
+                          type="number"
+                          min="1"
+                          class="admin-input w-16 px-2 py-1"
+                          [value]="trecho.ordem"
+                          (change)="atualizarOrdem(trecho, $any($event.target).value)"
+                        />
+                      } @else {
+                        {{ trecho.ordem }}
+                      }
+                    </td>
+                    <td class="px-4 py-3">
+                      <p class="font-medium text-slate-900">{{ trecho.trechoCodigo }}</p>
+                      <p class="text-xs text-slate-500">{{ trecho.ruaNome || '—' }}</p>
+                    </td>
+                    <td class="px-4 py-3">
+                      @if (trecho.status === 'EXECUTADO' || trecho.status === 'JUSTIFICADO') {
+                        <span class="admin-badge-ok">{{ trecho.status }}</span>
+                      } @else if (trecho.status === 'SUSPEITO' || trecho.status === 'FORA_DA_ROTA') {
+                        <span class="admin-badge-warn">{{ trecho.status }}</span>
+                      } @else {
+                        <span class="admin-badge-info">{{ trecho.status }}</span>
+                      }
+                    </td>
+                    <td class="px-4 py-3 text-slate-700">
+                      {{ trecho.percentualExecutado | number: '1.0-1' }}%
+                      <span class="text-xs text-slate-400">({{ trecho.quantidadePosicoesValidas }} posições)</span>
+                    </td>
+                    <td class="px-4 py-3">
+                      <span [class.text-emerald-600]="trecho.tevePosicaoInicio" class="text-slate-300">●</span>
+                      <span [class.text-emerald-600]="trecho.tevePosicaoMeio" class="text-slate-300">●</span>
+                      <span [class.text-emerald-600]="trecho.tevePosicaoFim" class="text-slate-300">●</span>
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                      @if (planoEditavel()) {
+                        <button
+                          type="button"
+                          class="text-sm font-medium text-rose-600 hover:text-rose-800"
+                          (click)="removerTrecho(trecho)"
+                        >
+                          Remover
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+  }
+
+  <!-- Modal Reprogramar Demanda de Papeleira -->
+  @if (demandaReprogramando(); as alvo) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+      <form
+        [formGroup]="formReprogramar"
+        (ngSubmit)="confirmarReprogramarDemanda()"
+        class="w-full max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
+      >
+        <h3 class="text-base font-semibold text-slate-900">
+          Reprogramar demanda · {{ alvo.papeleiraCodigo }}
+        </h3>
+        <p class="text-xs text-slate-500">
+          {{ tipoServicoPapLabels[alvo.tipoServico] }} — motivo obrigatório registrado na auditoria.
+        </p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="space-y-1">
+            <label class="text-xs text-slate-600" for="repData">Nova data *</label>
+            <input id="repData" type="date" formControlName="dataPrevista" class="admin-input" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-xs text-slate-600" for="repTurno">Turno *</label>
+            <select id="repTurno" formControlName="turno" class="admin-input">
+              @for (t of turnoOpcoes; track t) {
+                <option [value]="t">{{ turnoLabels[t] }}</option>
+              }
+            </select>
+          </div>
         </div>
-      }
-    </section>
+        <div class="space-y-1">
+          <label class="text-xs text-slate-600" for="repSup">Supervisor *</label>
+          <select id="repSup" formControlName="supervisorUsuarioId" class="admin-input">
+            @for (u of supervisores(); track u.id) {
+              <option [ngValue]="u.id">{{ u.nome }}</option>
+            }
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label class="text-xs text-slate-600" for="repMotivo">Motivo *</label>
+          <textarea
+            id="repMotivo"
+            rows="3"
+            formControlName="motivo"
+            placeholder="Ex.: Chuva intensa / remanejamento de rota"
+            class="admin-input"
+          ></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            class="admin-btn-secondary"
+            (click)="demandaReprogramando.set(null)"
+          >
+            Fechar
+          </button>
+          <button type="submit" class="admin-btn-primary" [disabled]="salvando()">
+            Confirmar reprogramação
+          </button>
+        </div>
+      </form>
+    </div>
+  }
+
+  <!-- Modal Cancelar Demanda de Papeleira -->
+  @if (demandaCancelando(); as alvo) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+      <div class="w-full max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+        <h3 class="text-base font-semibold text-slate-900">
+          Cancelar demanda · {{ alvo.papeleiraCodigo }}
+        </h3>
+        <p class="text-xs text-slate-500">
+          O registro e a trilha de auditoria serão mantidos.
+        </p>
+        <textarea
+          rows="3"
+          [ngModel]="motivoCancelamentoDemanda()"
+          (ngModelChange)="motivoCancelamentoDemanda.set($event)"
+          placeholder="Informe o motivo do cancelamento"
+          class="admin-input"
+        ></textarea>
+        <div class="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            class="admin-btn-secondary"
+            (click)="demandaCancelando.set(null)"
+          >
+            Fechar
+          </button>
+          <button
+            type="button"
+            class="admin-btn-danger"
+            [disabled]="salvando() || !motivoCancelamentoDemanda().trim()"
+            (click)="confirmarCancelarDemanda()"
+          >
+            Confirmar cancelamento
+          </button>
+        </div>
+      </div>
+    </div>
   }
 </div>

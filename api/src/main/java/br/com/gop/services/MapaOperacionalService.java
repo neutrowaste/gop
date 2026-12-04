@@ -61,7 +61,10 @@ public class MapaOperacionalService {
 	public MapaOperacionalResponse obter(Long empresaId, LocalDate data) {
 		LocalDate dataConsultada = data != null ? data : LocalDate.now(ZoneOffset.UTC);
 		List<Escala> escalasPublicadas = escalaRepository
-			.findByEmpresaIdAndDataAndStatusAndAtivoTrue(empresaId, dataConsultada, StatusEscala.PUBLICADA);
+			.findByEmpresaIdAndDataAndStatusAndAtivoTrue(empresaId, dataConsultada, StatusEscala.PUBLICADA)
+			.stream()
+			.filter(escala -> !escala.isPapeleiras())
+			.toList();
 
 		long toleranciaMinutos = parametroEmpresaService.toleranciaSinalMinutos(empresaId);
 		long silencioMinutos = parametroEmpresaService.silencioGpsMinutos(empresaId);

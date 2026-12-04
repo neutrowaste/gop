@@ -64,6 +64,9 @@ public class SaudeGpsScheduler {
 		Instant agora = Instant.now();
 		int ocorrenciasAbertas = 0;
 		for (Escala escala : escalasPublicadas) {
+			if (escala.isPapeleiras()) {
+				continue;
+			}
 			Long empresaId = escala.getEmpresa().getId();
 			long limiteMinutos = parametroEmpresaService.silencioGpsMinutos(empresaId);
 			for (var equipamento : escala.equipamentosDosColaboradores()) {

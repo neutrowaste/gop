@@ -106,6 +106,23 @@ class SaudeGpsSchedulerTests {
 		verify(ocorrenciaService, never()).criarGpsSilencioso(any(), any(), any(), anyLong());
 	}
 
+	@Test
+	void ignoraEscalaDePapeleirasNoMonitoramentoDeSilencioGpsDaVarriacao() {
+		Empresa empresa = empresa(1L);
+		Escala escala = escala(10L, empresa);
+		br.com.gop.models.Modulo moduloPap = new br.com.gop.models.Modulo();
+		moduloPap.setId(3L);
+		moduloPap.setCodigo(PapeleiraService.CODIGO_MODULO);
+		escala.getSetor().setModulo(moduloPap);
+
+		when(escalaRepository.findByStatusAndDataAndAtivoTrue(eq(StatusEscala.PUBLICADA), any(LocalDate.class)))
+			.thenReturn(List.of(escala));
+
+		scheduler.verificarSilencioGps();
+
+		verify(ocorrenciaService, never()).criarGpsSilencioso(any(), any(), any(), anyLong());
+	}
+
 	private Empresa empresa(Long id) {
 		Empresa empresa = new Empresa();
 		empresa.setId(id);

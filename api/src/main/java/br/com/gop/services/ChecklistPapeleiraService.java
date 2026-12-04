@@ -13,6 +13,7 @@ import br.com.gop.models.Empresa;
 import br.com.gop.models.ExigenciaEvidenciaChecklist;
 import br.com.gop.models.StatusVersaoChecklist;
 import br.com.gop.models.TipoRespostaChecklist;
+import br.com.gop.models.TipoServicoPapeleira;
 import br.com.gop.repositories.ChecklistModeloRepository;
 import br.com.gop.repositories.ChecklistVersaoRepository;
 import org.slf4j.Logger;
@@ -299,23 +300,63 @@ public class ChecklistPapeleiraService {
 	}
 
 	private void preencherItensIlustrativosPap001(Empresa empresa, ChecklistVersao versao) {
-		List<ChecklistItem> padrao = List.of(
-			itemPadrao(empresa, versao, 1, "HIGIENIZACAO", "Higienização realizada",
-				TipoRespostaChecklist.SIM_NAO_NA, true, ExigenciaEvidenciaChecklist.QUANDO_SIM, false,
-				"Registrar foto de comprovação quando executada"),
-			itemPadrao(empresa, versao, 2, "ESTRUTURA", "Estrutura em boas condições",
-				TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, true,
-				"Fotografar caso haja quebra, trinca ou desgaste"),
-			itemPadrao(empresa, versao, 3, "FIXACAO", "Fixação em boas condições",
-				TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, true,
-				"Verificar suporte/poste e parafusos"),
-			itemPadrao(empresa, versao, 4, "IDENTIFICACAO", "Identificação legível",
-				TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, false,
-				"Conferir código visual na papeleira"),
-			itemPadrao(empresa, versao, 5, "REPARO_TROCA", "Necessidade de reparo ou troca",
-				TipoRespostaChecklist.REPARO_TROCA, true, ExigenciaEvidenciaChecklist.QUANDO_DANO, true,
-				"Descrever e fotografar o problema físico quando aplicável")
-		);
+		TipoServicoPapeleira tipo = versao.getModelo() == null ? null : versao.getModelo().getTipoServico();
+		List<ChecklistItem> padrao;
+		if (tipo == TipoServicoPapeleira.HIGIENIZACAO) {
+			padrao = List.of(
+				itemPadrao(empresa, versao, 1, "HIGIENIZACAO", "Higienização realizada",
+					TipoRespostaChecklist.SIM_NAO_NA, true, ExigenciaEvidenciaChecklist.QUANDO_SIM, false,
+					"Registrar foto de comprovação quando executada"),
+				itemPadrao(empresa, versao, 2, "CONSERVACAO_LIMPEZA", "Papeleira limpa e livre de resíduos ao redor",
+					TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, false,
+					"Conferir limpeza externa, tampa/boca e entorno imediato")
+			);
+		} else if (tipo == TipoServicoPapeleira.VISTORIA) {
+			padrao = List.of(
+				itemPadrao(empresa, versao, 1, "ESTRUTURA", "Estrutura em boas condições",
+					TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, true,
+					"Fotografar caso haja quebra, trinca ou desgaste"),
+				itemPadrao(empresa, versao, 2, "FIXACAO", "Fixação em boas condições",
+					TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, true,
+					"Verificar suporte/poste e parafusos"),
+				itemPadrao(empresa, versao, 3, "IDENTIFICACAO", "Identificação legível",
+					TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, false,
+					"Conferir código visual na papeleira"),
+				itemPadrao(empresa, versao, 4, "REPARO_TROCA", "Necessidade de reparo ou troca",
+					TipoRespostaChecklist.REPARO_TROCA, true, ExigenciaEvidenciaChecklist.QUANDO_DANO, true,
+					"Descrever e fotografar o problema físico quando aplicável")
+			);
+		} else if (tipo == TipoServicoPapeleira.MANUTENCAO_PREVENTIVA) {
+			padrao = List.of(
+				itemPadrao(empresa, versao, 1, "REVISAO_PREVENTIVA", "Revisão preventiva executada",
+					TipoRespostaChecklist.SIM_NAO_NA, true, ExigenciaEvidenciaChecklist.QUANDO_SIM, false,
+					"Registrar foto após a intervenção preventiva"),
+				itemPadrao(empresa, versao, 2, "REAPERTO_FIXACAO", "Reaperto de fixação e suporte verificado",
+					TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, true,
+					"Avaliar necessidade de substituição de componentes"),
+				itemPadrao(empresa, versao, 3, "REPARO_TROCA", "Necessidade de reparo corretivo ou troca",
+					TipoRespostaChecklist.REPARO_TROCA, true, ExigenciaEvidenciaChecklist.QUANDO_DANO, true,
+					"Abrir demanda corretiva caso persista dano estrutural")
+			);
+		} else {
+			padrao = List.of(
+				itemPadrao(empresa, versao, 1, "HIGIENIZACAO", "Higienização realizada",
+					TipoRespostaChecklist.SIM_NAO_NA, true, ExigenciaEvidenciaChecklist.QUANDO_SIM, false,
+					"Registrar foto de comprovação quando executada"),
+				itemPadrao(empresa, versao, 2, "ESTRUTURA", "Estrutura em boas condições",
+					TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, true,
+					"Fotografar caso haja quebra, trinca ou desgaste"),
+				itemPadrao(empresa, versao, 3, "FIXACAO", "Fixação em boas condições",
+					TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, true,
+					"Verificar suporte/poste e parafusos"),
+				itemPadrao(empresa, versao, 4, "IDENTIFICACAO", "Identificação legível",
+					TipoRespostaChecklist.CONFORME_NAO_CONFORME, true, ExigenciaEvidenciaChecklist.QUANDO_NAO_CONFORME, false,
+					"Conferir código visual na papeleira"),
+				itemPadrao(empresa, versao, 5, "REPARO_TROCA", "Necessidade de reparo ou troca",
+					TipoRespostaChecklist.REPARO_TROCA, true, ExigenciaEvidenciaChecklist.QUANDO_DANO, true,
+					"Descrever e fotografar o problema físico quando aplicável")
+			);
+		}
 		versao.getItens().addAll(padrao);
 	}
 

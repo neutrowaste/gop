@@ -88,17 +88,18 @@
         </p>
       } @else {
         @for (servico of servicos(); track servico.moduloId) {
-          <a
-            [routerLink]="rotaServico(servico.codigo)"
-            class="admin-nav-link"
+          <button
+            type="button"
+            class="admin-nav-link w-full text-left"
             [class.active]="servicoAtivo(servico.codigo)"
             (mouseenter)="abrirMenuServico(servico, $event)"
+            (click)="abrirMenuServico(servico, $event)"
             (mouseleave)="agendarFecharMenuServico()"
           >
             <i class="ph {{ iconeServico(servico.codigo) }} text-lg" aria-hidden="true"></i>
             <span class="min-w-0 flex-1 truncate">{{ servico.nome }}</span>
             <i class="ph ph-caret-right text-xs text-slate-400" aria-hidden="true"></i>
-          </a>
+          </button>
         }
       }
 
@@ -149,15 +150,17 @@
       (mouseleave)="agendarFecharMenuServico()"
     >
       <div class="admin-nav-flyout">
-        <a
-          [routerLink]="rotaDashboardServico(menu.codigo)"
-          class="admin-nav-flyout-item"
-          [class.active]="dashboardServicoAtivo(menu.codigo)"
-          (click)="menuServico.set(null)"
-        >
-          <i class="ph ph-chart-pie-slice text-base" aria-hidden="true"></i>
-          Dashboard
-        </a>
+        @for (opcao of opcoesMenuServico(menu.codigo); track opcao.rota) {
+          <a
+            [routerLink]="opcao.rota"
+            class="admin-nav-flyout-item"
+            [class.active]="rotaOpcaoAtiva(opcao.rota)"
+            (click)="menuServico.set(null)"
+          >
+            <i class="ph {{ opcao.icone }} text-base" aria-hidden="true"></i>
+            {{ opcao.label }}
+          </a>
+        }
       </div>
     </div>
   }

@@ -92,7 +92,41 @@ class ChecklistPapeleiraServiceTests {
 		assertThat(criado.codigo()).isEqualTo("CHK-HIG-01");
 		assertThat(criado.versoes()).hasSize(1);
 		assertThat(criado.versoes().get(0).status()).isEqualTo(StatusVersaoChecklist.RASCUNHO);
-		assertThat(criado.versoes().get(0).itens()).hasSize(5);
+		assertThat(criado.versoes().get(0).itens()).hasSize(2);
+		assertThat(criado.versoes().get(0).itens().get(0).codigo()).isEqualTo("HIGIENIZACAO");
+	}
+
+	@Test
+	void criaModeloDeVistoriaComQuatroItensPadraoDeInspecaoEDano() {
+		Empresa empresa = empresa();
+		when(empresaService.buscarEntidade(EMPRESA_ID)).thenReturn(empresa);
+		when(modeloRepository.existsByEmpresaIdAndCodigoIgnoreCase(EMPRESA_ID, "CHK-VIST-01")).thenReturn(false);
+		when(modeloRepository.save(any(ChecklistModelo.class))).thenAnswer(inv -> {
+			ChecklistModelo m = inv.getArgument(0);
+			m.setId(21L);
+			return m;
+		});
+		when(versaoRepository.save(any(ChecklistVersao.class))).thenAnswer(inv -> {
+			ChecklistVersao v = inv.getArgument(0);
+			v.setId(201L);
+			return v;
+		});
+
+		ChecklistModeloResponse criado = service.criarModelo(
+			EMPRESA_ID,
+			new ChecklistModeloRequest(
+				"chk-vist-01",
+				"Checklist Vistoria",
+				"Inspeção física",
+				TipoServicoPapeleira.VISTORIA,
+				"CTR-01",
+				true,
+				true
+			)
+		);
+
+		assertThat(criado.versoes().get(0).itens()).hasSize(4);
+		assertThat(criado.versoes().get(0).itens()).anyMatch(i -> "REPARO_TROCA".equals(i.codigo()));
 	}
 
 	@Test

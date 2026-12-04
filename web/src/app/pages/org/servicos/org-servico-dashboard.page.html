@@ -1,3 +1,6 @@
+@if (ehPapeleiras()) {
+  <app-org-papeleiras-dashboard />
+} @else {
 <div class="flex h-full flex-col gap-3 p-3 lg:overflow-hidden">
   <header class="flex shrink-0 flex-wrap items-center justify-between gap-3">
     <div>
@@ -491,3 +494,4 @@
     </div>
   }
 </div>
+}

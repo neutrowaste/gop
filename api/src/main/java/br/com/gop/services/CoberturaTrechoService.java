@@ -220,7 +220,9 @@ public class CoberturaTrechoService {
 			equipamentoId,
 			data,
 			StatusEscala.PUBLICADA
-		);
+		).stream()
+			.filter(escala -> !escala.isPapeleiras())
+			.toList();
 		if (escalas.isEmpty()) {
 			return Optional.empty();
 		}

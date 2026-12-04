@@ -10,7 +10,6 @@ import {
   ChecklistVersao,
   EXIGENCIA_EVIDENCIA_LABELS,
   ExigenciaEvidenciaChecklist,
-  Papeleira,
   PapeleiraAlerta,
   PapeleiraPlano,
   PapeleiraPlanoLoteResponse,
@@ -109,7 +108,6 @@ export class OrgPapeleirasConfigPage implements OnInit {
 
   // Dados auxiliares
   readonly setores = signal<Setor[]>([]);
-  readonly papeleirasAtivas = signal<Papeleira[]>([]);
 
   // --- Aba 1: Checklists Versionados (WEB-08 / WEB-09) ---
   readonly checklists = signal<ChecklistModelo[]>([]);
@@ -144,7 +142,7 @@ export class OrgPapeleirasConfigPage implements OnInit {
     preencherItensPadrao: [true],
   });
 
-  // --- Aba 2: Frequências e Alertas (WEB-06 / WEB-10) ---
+  // --- Aba 2: Periodicidade em Lote por Setor (WEB-06) ---
   readonly planos = signal<PapeleiraPlano[]>([]);
   readonly alertas = signal<PapeleiraAlerta[]>([]);
   readonly carregandoPlanos = signal(false);
@@ -153,23 +151,20 @@ export class OrgPapeleirasConfigPage implements OnInit {
   readonly filtroPlanoSituacao = signal<SituacaoPrazoPapeleira | ''>('');
   readonly ultimoResultadoLote = signal<PapeleiraPlanoLoteResponse | null>(null);
 
+  readonly planosFiltrados = computed(() => {
+    const sit = this.filtroPlanoSituacao();
+    const lista = this.planos();
+    return sit ? lista.filter((p) => p.situacaoPrazo === sit) : lista;
+  });
+
   readonly formPlanoLote = this.fb.nonNullable.group({
     setorId: [0, [Validators.required, Validators.min(1)]],
     tipoServico: ['HIGIENIZACAO' as TipoServicoPapeleira, Validators.required],
     regraCiclo: ['INTERVALO_EXECUCAO' as RegraCicloPapeleira, Validators.required],
     periodicidadeDias: [15, [Validators.required, Validators.min(1), Validators.max(365)]],
-    inicioVigencia: [this.hojeIso()],
-    diasAvisoPrevio: [3, [Validators.min(0), Validators.max(90)]],
+    vigenciaInicio: [this.hojeIso(), Validators.required],
+    diasAvisoPrevio: [3, [Validators.min(0), Validators.max(60)]],
     sobrescreverExistentes: [false],
-  });
-
-  readonly formPlanoIndividual = this.fb.nonNullable.group({
-    papeleiraId: [0, [Validators.required, Validators.min(1)]],
-    tipoServico: ['HIGIENIZACAO' as TipoServicoPapeleira, Validators.required],
-    regraCiclo: ['INTERVALO_EXECUCAO' as RegraCicloPapeleira, Validators.required],
-    periodicidadeDias: [15, [Validators.required, Validators.min(1), Validators.max(365)]],
-    inicioVigencia: [this.hojeIso()],
-    diasAvisoPrevio: [3, [Validators.min(0), Validators.max(90)]],
   });
 
   readonly resumoAlertas = computed(() => {
@@ -213,18 +208,6 @@ export class OrgPapeleirasConfigPage implements OnInit {
         }
       },
       error: (err) => this.erro.set(mensagemHttp(err, 'Falha ao carregar setores de papeleiras.')),
-    });
-
-    this.papeleiraApi.listar({ ativo: true, page: 0, size: 200 }).subscribe({
-      next: (pagina) => {
-        this.papeleirasAtivas.set(pagina.itens);
-        if (pagina.itens.length > 0 && this.formPlanoIndividual.controls.papeleiraId.value === 0) {
-          this.formPlanoIndividual.controls.papeleiraId.setValue(pagina.itens[0].id);
-        }
-      },
-      error: () => {
-        // Lista de papeleiras auxiliares é opcional para as abas de checklists/parâmetros
-      },
     });
   }
 
@@ -499,10 +482,9 @@ export class OrgPapeleirasConfigPage implements OnInit {
     this.carregandoPlanos.set(true);
     const setorId = this.filtroPlanoSetorId();
     const tipoServico = this.filtroPlanoServico() || null;
-    const situacao = this.filtroPlanoSituacao() || null;
 
     this.papeleiraApi
-      .listarPlanos({ setorId, tipoServico, situacao, ativo: true })
+      .listarPlanos({ setorId, tipoServico, somenteAtivos: true })
       .subscribe({
         next: (planos) => {
           this.planos.set(planos);
@@ -525,7 +507,7 @@ export class OrgPapeleirasConfigPage implements OnInit {
     this.ok.set(null);
     if (this.formPlanoLote.invalid) {
       this.formPlanoLote.markAllAsTouched();
-      this.erro.set('Preencha setor e periodicidade válida (em dias).');
+      this.erro.set('Preencha setor, início da vigência e periodicidade válida (em dias).');
       return;
     }
     const v = this.formPlanoLote.getRawValue();
@@ -536,7 +518,7 @@ export class OrgPapeleirasConfigPage implements OnInit {
         tipoServico: v.tipoServico,
         regraCiclo: v.regraCiclo,
         periodicidadeDias: Number(v.periodicidadeDias),
-        inicioVigencia: v.inicioVigencia || null,
+        vigenciaInicio: v.vigenciaInicio,
         diasAvisoPrevio: Number(v.diasAvisoPrevio),
         sobrescreverExistentes: v.sobrescreverExistentes,
       })
@@ -551,56 +533,9 @@ export class OrgPapeleirasConfigPage implements OnInit {
         },
         error: (err) => {
           this.salvando.set(false);
-          this.erro.set(mensagemHttp(err, 'Falha ao aplicar frequência em lote.'));
+          this.erro.set(mensagemHttp(err, 'Falha ao aplicar periodicidade em lote.'));
         },
       });
-  }
-
-  salvarPlanoIndividual(): void {
-    this.erro.set(null);
-    this.ok.set(null);
-    if (this.formPlanoIndividual.invalid) {
-      this.formPlanoIndividual.markAllAsTouched();
-      this.erro.set('Selecione a papeleira e informe uma periodicidade válida.');
-      return;
-    }
-    const v = this.formPlanoIndividual.getRawValue();
-    this.salvando.set(true);
-    this.papeleiraApi
-      .salvarPlano({
-        papeleiraId: Number(v.papeleiraId),
-        tipoServico: v.tipoServico,
-        regraCiclo: v.regraCiclo,
-        periodicidadeDias: Number(v.periodicidadeDias),
-        inicioVigencia: v.inicioVigencia || null,
-        diasAvisoPrevio: Number(v.diasAvisoPrevio),
-        ativo: true,
-      })
-      .subscribe({
-        next: (salvo) => {
-          this.salvando.set(false);
-          this.ok.set(
-            `Plano de ${this.tipoServicoLabels[salvo.tipoServico]} salvo para ${salvo.papeleiraCodigo} (próximo vencimento: ${salvo.proximoVencimento}).`,
-          );
-          this.carregarPlanosEAlertas();
-        },
-        error: (err) => {
-          this.salvando.set(false);
-          this.erro.set(mensagemHttp(err, 'Falha ao salvar plano individual.'));
-        },
-      });
-  }
-
-  carregarPlanoParaEdicao(plano: PapeleiraPlano): void {
-    this.formPlanoIndividual.setValue({
-      papeleiraId: plano.papeleiraId,
-      tipoServico: plano.tipoServico,
-      regraCiclo: plano.regraCiclo,
-      periodicidadeDias: plano.periodicidadeDias,
-      inicioVigencia: plano.inicioVigencia,
-      diasAvisoPrevio: plano.diasAvisoPrevio,
-    });
-    this.ok.set(`Plano de ${plano.papeleiraCodigo} carregado no formulário individual.`);
   }
 
   desativarPlano(plano: PapeleiraPlano): void {

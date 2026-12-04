@@ -177,10 +177,10 @@ export interface PapeleiraPlano {
   tipoServico: TipoServicoPapeleira;
   regraCiclo: RegraCicloPapeleira;
   periodicidadeDias: number;
-  inicioVigencia: string;
-  fimVigencia: string | null;
+  vigenciaInicio: string;
+  vigenciaFim: string | null;
   diasAvisoPrevio: number;
-  origem: string;
+  origemConfiguracao: string;
   ultimaExecucaoValidaEm: string | null;
   proximoVencimento: string;
   diasParaVencimento: number;
@@ -194,8 +194,8 @@ export interface PapeleiraPlanoRequest {
   tipoServico: TipoServicoPapeleira;
   regraCiclo: RegraCicloPapeleira;
   periodicidadeDias: number;
-  inicioVigencia?: string | null;
-  fimVigencia?: string | null;
+  vigenciaInicio: string;
+  vigenciaFim?: string | null;
   diasAvisoPrevio?: number | null;
   ativo?: boolean | null;
 }
@@ -205,8 +205,8 @@ export interface PapeleiraPlanoLoteSetorRequest {
   tipoServico: TipoServicoPapeleira;
   regraCiclo: RegraCicloPapeleira;
   periodicidadeDias: number;
-  inicioVigencia?: string | null;
-  fimVigencia?: string | null;
+  vigenciaInicio: string;
+  vigenciaFim?: string | null;
   diasAvisoPrevio?: number | null;
   sobrescreverExistentes?: boolean;
 }
@@ -214,7 +214,6 @@ export interface PapeleiraPlanoLoteSetorRequest {
 export interface PapeleiraPlanoLoteResponse {
   setorId: number;
   setorNome: string;
-  tipoServico: TipoServicoPapeleira;
   papeleirasAtivasNoSetor: number;
   planosCriados: number;
   planosAtualizados: number;
@@ -348,4 +347,142 @@ export interface ParametroPapeleira {
   tipo: 'NUMERO' | 'BOOLEANO' | 'TEXTO';
   descricao: string;
   personalizado: boolean;
+}
+
+// ---------- Etapa 3: Planejamento e Demandas de Papeleiras (WEB-11 a WEB-15) ----------
+
+export type StatusPlanejamentoPapeleira = 'RASCUNHO' | 'PUBLICADO' | 'ENCERRADO' | 'CANCELADO';
+
+export type StatusDemandaPapeleira =
+  | 'PENDENTE'
+  | 'PROGRAMADA'
+  | 'EM_EXECUCAO'
+  | 'CONCLUIDA'
+  | 'NAO_REALIZADA'
+  | 'CANCELADA';
+
+export const STATUS_PLANEJAMENTO_LABELS: Record<StatusPlanejamentoPapeleira, string> = {
+  RASCUNHO: 'Rascunho',
+  PUBLICADO: 'Publicado',
+  ENCERRADO: 'Encerrado',
+  CANCELADO: 'Cancelado',
+};
+
+export const STATUS_DEMANDA_LABELS: Record<StatusDemandaPapeleira, string> = {
+  PENDENTE: 'Pendente (rascunho)',
+  PROGRAMADA: 'Programada',
+  EM_EXECUCAO: 'Em execução',
+  CONCLUIDA: 'Concluída',
+  NAO_REALIZADA: 'Não realizada',
+  CANCELADA: 'Cancelada',
+};
+
+export interface PapeleiraDemanda {
+  id: number;
+  planejamentoId: number;
+  planejamentoTitulo: string;
+  escalaId: number | null;
+  papeleiraId: number;
+  papeleiraCodigo: string;
+  papeleiraEndereco: string | null;
+  papeleiraBairro: string | null;
+  latitude: number;
+  longitude: number;
+  condicaoFisica: CondicaoFisicaPapeleira;
+  setorId: number;
+  setorNome: string;
+  planoServicoId: number | null;
+  checklistVersaoId: number;
+  checklistModeloId: number;
+  checklistModeloNome: string;
+  checklistNumeroVersao: number;
+  supervisorUsuarioId: number;
+  supervisorNome: string;
+  tipoServico: TipoServicoPapeleira;
+  dataPrevista: string;
+  dataVencimento: string | null;
+  situacaoPrazo: SituacaoPrazoPapeleira;
+  turno: 'MANHA' | 'TARDE' | 'NOITE';
+  status: StatusDemandaPapeleira;
+  motivoReprogramacao: string | null;
+  reprogramadaEm: string | null;
+  motivoCancelamento: string | null;
+  canceladaEm: string | null;
+  concluidaEm: string | null;
+}
+
+export interface PlanejamentoServicoItemRequest {
+  tipoServico: TipoServicoPapeleira;
+  checklistVersaoId?: number | null;
+}
+
+export interface PlanejamentoServicoItemResponse {
+  tipoServico: TipoServicoPapeleira;
+  checklistVersaoId: number;
+  checklistModeloId: number;
+  checklistModeloCodigo: string;
+  checklistModeloNome: string;
+  checklistNumeroVersao: number;
+}
+
+export interface PlanejamentoPapeleira {
+  id: number;
+  titulo: string;
+  setorId: number;
+  setorNome: string;
+  setorCodigo: string | null;
+  escalaId: number | null;
+  tipoServico: TipoServicoPapeleira;
+  checklistVersaoId: number;
+  checklistModeloId: number;
+  checklistModeloCodigo: string;
+  checklistModeloNome: string;
+  checklistNumeroVersao: number;
+  servicos: PlanejamentoServicoItemResponse[];
+  supervisorUsuarioId: number;
+  supervisorNome: string;
+  dataPrevista: string;
+  turno: 'MANHA' | 'TARDE' | 'NOITE';
+  loteReferencia: string | null;
+  observacoes: string | null;
+  status: StatusPlanejamentoPapeleira;
+  publicadoEm: string | null;
+  publicadoPorUsuarioId: number | null;
+  motivoCancelamento: string | null;
+  canceladoEm: string | null;
+  totalDemandas: number;
+  demandasPendentes: number;
+  demandasProgramadas: number;
+  demandasEmExecucao: number;
+  demandasConcluidas: number;
+  demandasNaoRealizadas: number;
+  demandasCanceladas: number;
+  papeleirasIgnoradasPorDuplicidade: number;
+  demandas: PapeleiraDemanda[];
+}
+
+export interface PlanejamentoPapeleiraRequest {
+  titulo: string;
+  setorId: number;
+  escalaId?: number | null;
+  criarEscalaAutomatica?: boolean;
+  tipoServico?: TipoServicoPapeleira | null;
+  checklistVersaoId?: number | null;
+  servicos?: PlanejamentoServicoItemRequest[];
+  supervisorUsuarioId: number;
+  dataPrevista: string;
+  turno: 'MANHA' | 'TARDE' | 'NOITE';
+  loteReferencia?: string | null;
+  observacoes?: string | null;
+  incluirTodasAtivasDoSetor?: boolean;
+  somenteVencidasOuAVencer?: boolean;
+  papeleiraIds?: number[] | null;
+  publicarImediatamente?: boolean;
+}
+
+export interface PapeleiraDemandaReprogramarRequest {
+  dataPrevista: string;
+  turno: 'MANHA' | 'TARDE' | 'NOITE';
+  supervisorUsuarioId: number;
+  motivo: string;
 }

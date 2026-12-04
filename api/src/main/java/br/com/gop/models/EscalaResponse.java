@@ -14,11 +14,16 @@ public record EscalaResponse(
 	Turno turno,
 	Long setorId,
 	String setorNome,
+	String moduloCodigo,
 	List<EscalaColaboradorResponse> colaboradores,
 	Long supervisorUsuarioId,
 	String supervisorNome,
 	StatusEscala status,
 	Instant publicadaEm,
-	boolean ativo
+	boolean ativo,
+	ModoSelecaoPapeleira papeleiraModoSelecao,
+	List<PlanejamentoServicoItemResponse> papeleiraServicos,
+	List<Long> papeleiraIds,
+	Long planejamentoPapeleiraId
 ) {
 }

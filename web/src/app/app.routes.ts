@@ -98,6 +98,11 @@ export const routes: Routes = [
         canActivate: [orgModuloGuard('COLETA_PAPELEIRAS')],
       },
       {
+        path: 'papeleiras/planejamento',
+        redirectTo: 'escalas',
+        pathMatch: 'full',
+      },
+      {
         path: 'papeleiras/:id',
         component: OrgPapeleiraDetailPage,
         canActivate: [orgModuloGuard('COLETA_PAPELEIRAS')],

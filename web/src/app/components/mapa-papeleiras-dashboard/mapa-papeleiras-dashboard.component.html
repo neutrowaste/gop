@@ -1,0 +1,41 @@
+<div class="relative h-full min-h-[340px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+  <div #mapaContainer class="h-full w-full"></div>
+
+  <!-- Legenda compacta no canto inferior esquerdo -->
+  <div
+    class="pointer-events-auto absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200/90 bg-white/95 px-3 py-1.5 text-[11px] text-slate-700 shadow-sm backdrop-blur-xs"
+  >
+    <span class="inline-flex items-center gap-1.5 font-medium">
+      <span
+        class="h-2.5 w-2.5 rounded-full ring-2 ring-rose-300"
+        [style.background-color]="cores.VENCIDA"
+      ></span>
+      Vencida
+    </span>
+    <span class="inline-flex items-center gap-1.5">
+      <span
+        class="h-2.5 w-2.5 rounded-full"
+        [style.background-color]="cores.A_VENCER"
+      ></span>
+      A vencer
+    </span>
+    <span class="inline-flex items-center gap-1.5">
+      <span
+        class="h-2.5 w-2.5 rounded-full"
+        [style.background-color]="cores.NO_PRAZO"
+      ></span>
+      No prazo
+    </span>
+    <span class="inline-flex items-center gap-1.5">
+      <span
+        class="h-2.5 w-2.5 rounded-full"
+        [style.background-color]="cores.SEM_PROGRAMACAO"
+      ></span>
+      Sem plano
+    </span>
+    <span class="inline-flex items-center gap-1.5 border-l border-slate-200 pl-2.5 text-slate-600">
+      <span class="h-2.5 w-2.5 rounded-full border-2 border-blue-600 bg-white"></span>
+      Com escala na data
+    </span>
+  </div>
+</div>

@@ -81,6 +81,17 @@ public class Escala extends BaseEntity {
 	@Column(name = "publicada_em")
 	private Instant publicadaEm;
 
+	/** Critério de seleção de papeleiras quando a escala pertence ao módulo COLETA_PAPELEIRAS. */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "papeleira_modo_selecao", length = 30)
+	private ModoSelecaoPapeleira papeleiraModoSelecao;
+
+	/** IDs específicos de papeleiras quando papeleiraModoSelecao = MANUAL. */
+	@ElementCollection
+	@CollectionTable(name = "escala_papeleira_selecionada", joinColumns = @JoinColumn(name = "escala_id", nullable = false))
+	@Column(name = "papeleira_id", nullable = false)
+	private Set<Long> papeleiraIdsSelecionadas = new LinkedHashSet<>();
+
 	/** false = cancelada (nunca excluir registro, preserva histórico da amarração do dia). */
 	@Column(nullable = false)
 	private boolean ativo = true;
@@ -91,6 +102,16 @@ public class Escala extends BaseEntity {
 
 	public boolean isInstanciaFrequencia() {
 		return tipo == TipoEscala.FREQUENCIA && origem != null;
+	}
+
+	/**
+	 * Escalas de Papeleiras operam com supervisores via celular/GPS, sem Lutocar,
+	 * e são estritamente isoladas do motor de cobertura linear e saúde GPS da Varrição.
+	 */
+	public boolean isPapeleiras() {
+		return setor != null
+			&& setor.getModulo() != null
+			&& "COLETA_PAPELEIRAS".equalsIgnoreCase(setor.getModulo().getCodigo());
 	}
 
 	public Set<Equipamento> equipamentosDosColaboradores() {

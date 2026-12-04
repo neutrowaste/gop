@@ -198,13 +198,34 @@ export interface EscalaColaborador {
   id: number;
   nome: string;
   matricula: string;
-  equipamentoId: number;
-  equipamentoCodigo: string;
+  equipamentoId: number | null;
+  equipamentoCodigo: string | null;
+}
+
+export type ModoSelecaoPapeleira = 'TODAS_ATIVAS' | 'VENCIDAS_A_VENCER' | 'MANUAL';
+
+export const MODO_SELECAO_PAPELEIRA_LABELS: Record<ModoSelecaoPapeleira, string> = {
+  TODAS_ATIVAS: 'Todas as ativas do setor',
+  VENCIDAS_A_VENCER: 'Somente vencidas ou a vencer',
+  MANUAL: 'Seleção manual de papeleiras',
+};
+
+export interface EscalaPapeleiraServicoItem {
+  tipoServico: 'HIGIENIZACAO' | 'VISTORIA' | 'MANUTENCAO_PREVENTIVA';
+  checklistVersaoId: number;
+  checklistModeloId: number;
+  checklistModeloCodigo: string;
+  checklistModeloNome: string;
+  checklistNumeroVersao: number;
+}
+
+export interface EscalaPapeleiraServicoRequest {
+  tipoServico: 'HIGIENIZACAO' | 'VISTORIA' | 'MANUTENCAO_PREVENTIVA';
+  checklistVersaoId?: number | null;
 }
 
 /**
- * Amarração do motor de Varrição (RN-001):
- * Setor ↔ Colaboradores (Lutocar designado) ↔ Supervisor ↔ Turno.
+ * Amarração operacional de Escala (Varrição com Lutocar; Papeleiras com Supervisor via celular/GPS).
  * Frequência: modelo recorrente (data nula). Avulsa e instância do dia têm data.
  */
 export interface Escala {
@@ -216,12 +237,17 @@ export interface Escala {
   turno: Turno;
   setorId: number;
   setorNome: string;
+  moduloCodigo?: string | null;
   colaboradores: EscalaColaborador[];
   supervisorUsuarioId: number;
   supervisorNome: string;
   status: StatusEscala;
   publicadaEm: string | null;
   ativo: boolean;
+  papeleiraModoSelecao?: ModoSelecaoPapeleira | null;
+  papeleiraServicos?: EscalaPapeleiraServicoItem[];
+  papeleiraIds?: number[];
+  planejamentoPapeleiraId?: number | null;
 }
 
 export interface EscalaRequest {
@@ -234,6 +260,10 @@ export interface EscalaRequest {
   supervisorUsuarioId: number;
   trechoIds?: number[] | null;
   ativo?: boolean | null;
+  papeleiraModoSelecao?: ModoSelecaoPapeleira | null;
+  papeleiraServicos?: EscalaPapeleiraServicoRequest[] | null;
+  papeleiraIds?: number[] | null;
+  publicarImediatamente?: boolean | null;
 }
 
 /**

@@ -54,30 +54,36 @@ export class OrgShellPage implements OnInit, OnDestroy {
     return ICONES_SERVICO[codigo?.toUpperCase()] ?? 'ph-package';
   }
 
-  rotaServico(codigo: string): string {
+  opcoesMenuServico(codigo: string): { label: string; rota: string; icone: string }[] {
     switch (codigo?.toUpperCase()) {
       case 'MONITORAMENTO':
-        return '/org/mapa';
+        return [{ label: 'Mapa operacional', rota: '/org/mapa', icone: 'ph-map-pin-line' }];
       case 'ESCALA':
-        return '/org/escalas';
+        return [{ label: 'Escalas', rota: '/org/escalas', icone: 'ph-calendar-check' }];
       default:
-        return `/org/servicos/${codigo}`;
+        return [
+          {
+            label: 'Dashboard',
+            rota: `/org/servicos/${codigo}/dashboard`,
+            icone: 'ph-chart-pie-slice',
+          },
+        ];
     }
-  }
-
-  rotaDashboardServico(codigo: string): string {
-    return `/org/servicos/${codigo}/dashboard`;
   }
 
   servicoAtivo(codigo: string): boolean {
     const url = this.router.url.toUpperCase();
     const chave = codigo.toUpperCase();
-    const rota = this.rotaServico(codigo).toUpperCase();
-    return url === rota || url.startsWith(`${rota}/`) || url.includes(`/SERVICOS/${chave}`);
+    return (
+      url.includes(`/SERVICOS/${chave}`) ||
+      this.opcoesMenuServico(codigo).some((op) => this.rotaOpcaoAtiva(op.rota))
+    );
   }
 
-  dashboardServicoAtivo(codigo: string): boolean {
-    return this.router.url.toUpperCase().includes(`/SERVICOS/${codigo.toUpperCase()}/DASHBOARD`);
+  rotaOpcaoAtiva(rota: string): boolean {
+    const url = this.router.url.toUpperCase();
+    const alvo = rota.toUpperCase();
+    return url === alvo || url.startsWith(`${alvo}/`);
   }
 
   abrirMenuServico(servico: EmpresaModulo, evento: MouseEvent): void {

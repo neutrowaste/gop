@@ -10,6 +10,8 @@ import {
   Papeleira,
   PapeleiraAlerta,
   PapeleiraAuditoria,
+  PapeleiraDemanda,
+  PapeleiraDemandaReprogramarRequest,
   PapeleiraImportacaoConfirmarRequest,
   PapeleiraImportacaoPreview,
   PapeleiraImportacaoResultado,
@@ -20,7 +22,11 @@ import {
   PapeleiraPlanoRequest,
   PapeleiraRequest,
   ParametroPapeleira,
+  PlanejamentoPapeleira,
+  PlanejamentoPapeleiraRequest,
   SituacaoPrazoPapeleira,
+  StatusDemandaPapeleira,
+  StatusPlanejamentoPapeleira,
   TipoServicoPapeleira,
 } from '../models/papeleira';
 import { ApiService } from './api.service';
@@ -154,8 +160,7 @@ export class PapeleiraApiService {
     setorId?: number | null;
     papeleiraId?: number | null;
     tipoServico?: TipoServicoPapeleira | null;
-    situacao?: SituacaoPrazoPapeleira | null;
-    ativo?: boolean | null;
+    somenteAtivos?: boolean | null;
   } = {}): Observable<PapeleiraPlano[]> {
     let params = new HttpParams();
     if (filtro.setorId != null) {
@@ -167,11 +172,8 @@ export class PapeleiraApiService {
     if (filtro.tipoServico) {
       params = params.set('tipoServico', filtro.tipoServico);
     }
-    if (filtro.situacao) {
-      params = params.set('situacao', filtro.situacao);
-    }
-    if (filtro.ativo != null) {
-      params = params.set('ativo', filtro.ativo);
+    if (filtro.somenteAtivos != null) {
+      params = params.set('somenteAtivos', filtro.somenteAtivos);
     }
     return this.http.get<PapeleiraPlano[]>(`${this.base}/planos`, { params });
   }
@@ -186,8 +188,8 @@ export class PapeleiraApiService {
     return this.http.post<PapeleiraPlanoLoteResponse>(`${this.base}/planos/aplicar-setor`, request);
   }
 
-  desativarPlano(planoId: number): Observable<PapeleiraPlano> {
-    return this.http.post<PapeleiraPlano>(`${this.base}/planos/${planoId}/desativar`, {});
+  desativarPlano(planoId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/planos/${planoId}`);
   }
 
   listarAlertas(setorId?: number | null): Observable<PapeleiraAlerta[]> {
@@ -271,5 +273,106 @@ export class PapeleiraApiService {
     return this.http.delete<ParametroPapeleira>(
       `${this.base}/parametros/${encodeURIComponent(chave)}`,
     );
+  }
+
+  // ---------- Planejamento e Demandas (Etapa 3 — WEB-11 a WEB-15) ----------
+
+  listarPlanejamentos(filtro: {
+    setorId?: number | null;
+    status?: StatusPlanejamentoPapeleira | null;
+    tipoServico?: TipoServicoPapeleira | null;
+    dataInicio?: string | null;
+    dataFim?: string | null;
+  } = {}): Observable<PlanejamentoPapeleira[]> {
+    let params = new HttpParams();
+    if (filtro.setorId != null) {
+      params = params.set('setorId', filtro.setorId);
+    }
+    if (filtro.status) {
+      params = params.set('status', filtro.status);
+    }
+    if (filtro.tipoServico) {
+      params = params.set('tipoServico', filtro.tipoServico);
+    }
+    if (filtro.dataInicio) {
+      params = params.set('dataInicio', filtro.dataInicio);
+    }
+    if (filtro.dataFim) {
+      params = params.set('dataFim', filtro.dataFim);
+    }
+    return this.http.get<PlanejamentoPapeleira[]>(`${this.base}/planejamentos`, { params });
+  }
+
+  buscarPlanejamento(id: number): Observable<PlanejamentoPapeleira> {
+    return this.http.get<PlanejamentoPapeleira>(`${this.base}/planejamentos/${id}`);
+  }
+
+  buscarPlanejamentoPorEscala(escalaId: number): Observable<PlanejamentoPapeleira | null> {
+    return this.http.get<PlanejamentoPapeleira | null>(
+      `${this.base}/planejamentos/por-escala/${escalaId}`,
+    );
+  }
+
+  criarPlanejamento(request: PlanejamentoPapeleiraRequest): Observable<PlanejamentoPapeleira> {
+    return this.http.post<PlanejamentoPapeleira>(`${this.base}/planejamentos`, request);
+  }
+
+  publicarPlanejamento(id: number): Observable<PlanejamentoPapeleira> {
+    return this.http.post<PlanejamentoPapeleira>(`${this.base}/planejamentos/${id}/publicar`, {});
+  }
+
+  cancelarPlanejamento(id: number, motivo: string): Observable<PlanejamentoPapeleira> {
+    return this.http.post<PlanejamentoPapeleira>(`${this.base}/planejamentos/${id}/cancelar`, {
+      motivo,
+    });
+  }
+
+  listarDemandas(filtro: {
+    planejamentoId?: number | null;
+    setorId?: number | null;
+    papeleiraId?: number | null;
+    supervisorUsuarioId?: number | null;
+    tipoServico?: TipoServicoPapeleira | null;
+    status?: StatusDemandaPapeleira | null;
+    dataInicio?: string | null;
+    dataFim?: string | null;
+  } = {}): Observable<PapeleiraDemanda[]> {
+    let params = new HttpParams();
+    if (filtro.planejamentoId != null) {
+      params = params.set('planejamentoId', filtro.planejamentoId);
+    }
+    if (filtro.setorId != null) {
+      params = params.set('setorId', filtro.setorId);
+    }
+    if (filtro.papeleiraId != null) {
+      params = params.set('papeleiraId', filtro.papeleiraId);
+    }
+    if (filtro.supervisorUsuarioId != null) {
+      params = params.set('supervisorUsuarioId', filtro.supervisorUsuarioId);
+    }
+    if (filtro.tipoServico) {
+      params = params.set('tipoServico', filtro.tipoServico);
+    }
+    if (filtro.status) {
+      params = params.set('status', filtro.status);
+    }
+    if (filtro.dataInicio) {
+      params = params.set('dataInicio', filtro.dataInicio);
+    }
+    if (filtro.dataFim) {
+      params = params.set('dataFim', filtro.dataFim);
+    }
+    return this.http.get<PapeleiraDemanda[]>(`${this.base}/demandas`, { params });
+  }
+
+  reprogramarDemanda(
+    id: number,
+    request: PapeleiraDemandaReprogramarRequest,
+  ): Observable<PapeleiraDemanda> {
+    return this.http.post<PapeleiraDemanda>(`${this.base}/demandas/${id}/reprogramar`, request);
+  }
+
+  cancelarDemanda(id: number, motivo: string): Observable<PapeleiraDemanda> {
+    return this.http.post<PapeleiraDemanda>(`${this.base}/demandas/${id}/cancelar`, { motivo });
   }
 }

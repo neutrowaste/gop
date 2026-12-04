@@ -6,7 +6,7 @@
         Configurações de Papeleiras
       </h2>
       <p class="mt-1 text-sm text-slate-500">
-        Checklists versionados, frequências/alertas de vencimento e parâmetros operacionais por empresa.
+        Checklists versionados, periodicidade em lote por setor e parâmetros operacionais por empresa.
       </p>
     </div>
 
@@ -64,7 +64,7 @@
       "
       (click)="selecionarAba('frequencias')"
     >
-      Frequências e Alertas
+      Periodicidade em Lote
       @if (resumoAlertas().total > 0) {
         <span class="ml-1.5 rounded-full bg-rose-500 px-2 py-0.5 text-xs font-semibold text-white">
           {{ resumoAlertas().total }}
@@ -158,7 +158,7 @@
                   formControlName="preencherItensPadrao"
                   class="mt-0.5 h-3.5 w-3.5 rounded border-slate-300"
                 />
-                <span>Preencher com os 5 itens base do PAP-001 (higienização, estrutura, tampa/boca, fixação e necessidade de reparo/troca)</span>
+                <span>Preencher com os itens padrão deste serviço (Higienização, Vistoria ou Manutenção preventiva)</span>
               </label>
 
               <button
@@ -477,290 +477,130 @@
     </section>
   }
 
-  <!-- ==================== ABA 2: FREQUÊNCIAS E ALERTAS (WEB-06 / WEB-10) ==================== -->
+  <!-- ==================== ABA 2: PERIODICIDADE EM LOTE POR SETOR (WEB-06) ==================== -->
   @else if (aba() === 'frequencias') {
     <section class="space-y-6">
-      <!-- Painel de alertas de vencimento -->
-      <div class="rounded-xl border border-slate-200 bg-white p-5">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="text-base font-semibold text-slate-900">Alertas de vencimento</h3>
-            <p class="text-xs text-slate-500">
-              Papeleiras <strong>vencidas</strong> ou <strong>a vencer</strong> conforme antecedência configurada. Registro de aviso é idempotente no ciclo atual.
-            </p>
-          </div>
-          <div class="flex items-center gap-2 text-xs">
-            <span class="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 font-semibold text-rose-700">
-              Vencidas: {{ resumoAlertas().vencidas }}
-            </span>
-            <span class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-semibold text-amber-800">
-              A vencer: {{ resumoAlertas().aVencer }}
-            </span>
-          </div>
+      <!-- Direcionamento operacional -->
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-xs text-sky-950">
+        <div>
+          <strong>Periodicidade individual</strong> pode ser editada diretamente no cadastro/detalhe de cada papeleira.
+          Os <strong>Alertas de vencimento</strong> ({{ resumoAlertas().total }}) e a programação de <strong>Escalas Avulsas e Frequências</strong> ficam unificados em <strong>Operacional → Escala</strong>.
         </div>
-
-        @if (alertas().length === 0) {
-          <p class="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
-            Nenhum alerta de vencimento pendente no momento.
-          </p>
-        } @else {
-          <div class="overflow-x-auto rounded-lg border border-slate-200">
-            <table class="min-w-full divide-y divide-slate-200 text-xs">
-              <thead class="bg-slate-50 text-left uppercase text-slate-500">
-                <tr>
-                  <th class="px-3 py-2">Papeleira</th>
-                  <th class="px-3 py-2">Setor</th>
-                  <th class="px-3 py-2">Serviço</th>
-                  <th class="px-3 py-2">Vencimento</th>
-                  <th class="px-3 py-2">Situação</th>
-                  <th class="px-3 py-2 text-right">Aviso</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100 bg-white">
-                @for (alerta of alertas(); track alerta.planoId) {
-                  <tr>
-                    <td class="px-3 py-2 font-mono font-semibold text-navy-800">{{ alerta.papeleiraCodigo }}</td>
-                    <td class="px-3 py-2 text-slate-600">{{ alerta.setorNome }}</td>
-                    <td class="px-3 py-2 text-slate-700">{{ tipoServicoLabels[alerta.tipoServico] }}</td>
-                    <td class="px-3 py-2 font-mono text-slate-700">
-                      {{ alerta.proximoVencimento }}
-                      <span class="ml-1 text-[11px] text-slate-400">
-                        ({{ alerta.diasParaVencimento >= 0 ? 'em ' + alerta.diasParaVencimento + 'd' : (-alerta.diasParaVencimento) + 'd em atraso' }})
-                      </span>
-                    </td>
-                    <td class="px-3 py-2">
-                      <span
-                        class="inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium"
-                        [class]="classeSituacaoPrazo(alerta.situacaoPrazo)"
-                      >
-                        {{ situacaoPrazoLabels[alerta.situacaoPrazo] }}
-                      </span>
-                    </td>
-                    <td class="px-3 py-2 text-right">
-                      @if (alerta.avisoJaRegistradoNesteCiclo) {
-                        <span class="rounded bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700">
-                          Avisado ({{ alerta.ultimoAvisoEnviadoEm | date: 'dd/MM HH:mm' }})
-                        </span>
-                      } @else {
-                        <button
-                          type="button"
-                          class="rounded-lg border border-navy-300 bg-white px-2.5 py-1 text-[11px] font-medium text-navy-800 hover:bg-navy-50"
-                          [disabled]="salvando()"
-                          (click)="registrarAviso(alerta)"
-                        >
-                          Registrar aviso
-                        </button>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
+        <a
+          routerLink="/org/escalas"
+          class="rounded-lg bg-navy-800 px-3 py-1.5 font-semibold text-white hover:bg-navy-700"
+        >
+          Ir para Operacional → Escala
+        </a>
       </div>
 
-      <!-- Formulários: Lote por Setor e Individual -->
-      <div class="grid gap-6 lg:grid-cols-2">
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-          <h3 class="text-base font-semibold text-slate-900">Aplicar frequência em lote por setor</h3>
-          <p class="mt-1 text-xs text-slate-500">
-            Define o plano para todas as papeleiras ativas do setor. Por padrão preserva planos já existentes.
-          </p>
+      <!-- Formulário: Lote por Setor -->
+      <div class="rounded-xl border border-slate-200 bg-white p-5">
+        <h3 class="text-base font-semibold text-slate-900">Aplicar periodicidade em lote por setor</h3>
+        <p class="mt-1 text-xs text-slate-500">
+          Ideal após importar um Shapefile: define o prazo de serviço para todas as papeleiras ativas do setor de uma vez. Por padrão preserva exceções individuais já configuradas.
+        </p>
 
-          <form [formGroup]="formPlanoLote" (ngSubmit)="aplicarPlanoLote()" class="mt-4 grid gap-3">
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="loteSetor">Setor *</label>
-                <select
-                  id="loteSetor"
-                  formControlName="setorId"
-                  class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                >
-                  <option [ngValue]="0" disabled>Selecione o setor</option>
-                  @for (s of setores(); track s.id) {
-                    <option [ngValue]="s.id">{{ rotuloSetor(s) }}</option>
-                  }
-                </select>
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="loteServ">Tipo de serviço *</label>
-                <select
-                  id="loteServ"
-                  formControlName="tipoServico"
-                  class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                >
-                  @for (t of tiposServico; track t) {
-                    <option [value]="t">{{ tipoServicoLabels[t] }}</option>
-                  }
-                </select>
-              </div>
+        <form [formGroup]="formPlanoLote" (ngSubmit)="aplicarPlanoLote()" class="mt-4 grid gap-3">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-slate-600" for="loteSetor">Setor *</label>
+              <select
+                id="loteSetor"
+                formControlName="setorId"
+                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              >
+                <option [ngValue]="0" disabled>Selecione o setor</option>
+                @for (s of setores(); track s.id) {
+                  <option [ngValue]="s.id">{{ rotuloSetor(s) }}</option>
+                }
+              </select>
             </div>
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-slate-600" for="loteServ">Tipo de serviço *</label>
+              <select
+                id="loteServ"
+                formControlName="tipoServico"
+                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              >
+                @for (t of tiposServico; track t) {
+                  <option [value]="t">{{ tipoServicoLabels[t] }}</option>
+                }
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-slate-600" for="loteRegra">Regra de ciclo</label>
+              <select
+                id="loteRegra"
+                formControlName="regraCiclo"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+              >
+                @for (r of regrasCiclo; track r) {
+                  <option [value]="r">{{ regraCicloLabels[r] }}</option>
+                }
+              </select>
+            </div>
+          </div>
 
-            <div class="grid gap-3 sm:grid-cols-3">
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="loteRegra">Regra de ciclo</label>
-                <select
-                  id="loteRegra"
-                  formControlName="regraCiclo"
-                  class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  @for (r of regrasCiclo; track r) {
-                    <option [value]="r">{{ regraCicloLabels[r] }}</option>
-                  }
-                </select>
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="loteDias">A cada (dias) *</label>
-                <input
-                  id="loteDias"
-                  type="number"
-                  min="1"
-                  max="365"
-                  formControlName="periodicidadeDias"
-                  class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="loteAviso">Aviso prévio (dias)</label>
-                <input
-                  id="loteAviso"
-                  type="number"
-                  min="0"
-                  max="90"
-                  formControlName="diasAvisoPrevio"
-                  class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-              </div>
+          <div class="grid gap-3 sm:grid-cols-3">
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-slate-600" for="loteDias">A cada (dias) *</label>
+              <input
+                id="loteDias"
+                type="number"
+                min="1"
+                max="365"
+                formControlName="periodicidadeDias"
+                class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              />
             </div>
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-slate-600" for="loteInicio">Início da vigência / 1º vencimento *</label>
+              <input
+                id="loteInicio"
+                type="date"
+                formControlName="vigenciaInicio"
+                class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-slate-600" for="loteAviso">Aviso prévio (dias)</label>
+              <input
+                id="loteAviso"
+                type="number"
+                min="0"
+                max="60"
+                formControlName="diasAvisoPrevio"
+                class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              />
+            </div>
+          </div>
 
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="loteInicio">Início da vigência</label>
-                <input
-                  id="loteInicio"
-                  type="date"
-                  formControlName="inicioVigencia"
-                  class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-              </div>
-              <label class="flex items-center gap-2 self-end pb-1.5 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  formControlName="sobrescreverExistentes"
-                  class="h-4 w-4 rounded border-slate-300"
-                />
-                Sobrescrever planos já existentes
-              </label>
-            </div>
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label class="flex items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                formControlName="sobrescreverExistentes"
+                class="h-4 w-4 rounded border-slate-300"
+              />
+              Sobrescrever planos individuais já existentes neste setor
+            </label>
 
             <button
               type="submit"
-              class="rounded-lg bg-navy-800 px-4 py-2 text-sm font-semibold text-white hover:bg-navy-700 disabled:opacity-60"
+              class="rounded-lg bg-navy-800 px-5 py-2 text-sm font-semibold text-white hover:bg-navy-700 disabled:opacity-60"
               [disabled]="salvando()"
             >
               {{ salvando() ? 'Aplicando…' : 'Aplicar no setor' }}
             </button>
-          </form>
-        </div>
-
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-          <h3 class="text-base font-semibold text-slate-900">Plano individual por papeleira</h3>
-          <p class="mt-1 text-xs text-slate-500">
-            Cria ou ajusta uma exceção para uma papeleira específica (preserva a última execução válida registrada).
-          </p>
-
-          <form [formGroup]="formPlanoIndividual" (ngSubmit)="salvarPlanoIndividual()" class="mt-4 grid gap-3">
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="indPap">Papeleira *</label>
-                <select
-                  id="indPap"
-                  formControlName="papeleiraId"
-                  class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                >
-                  <option [ngValue]="0" disabled>Selecione a papeleira</option>
-                  @for (p of papeleirasAtivas(); track p.id) {
-                    <option [ngValue]="p.id">{{ p.codigo }} · {{ p.setorNome }}</option>
-                  }
-                </select>
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="indServ">Tipo de serviço *</label>
-                <select
-                  id="indServ"
-                  formControlName="tipoServico"
-                  class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                >
-                  @for (t of tiposServico; track t) {
-                    <option [value]="t">{{ tipoServicoLabels[t] }}</option>
-                  }
-                </select>
-              </div>
-            </div>
-
-            <div class="grid gap-3 sm:grid-cols-3">
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="indRegra">Regra de ciclo</label>
-                <select
-                  id="indRegra"
-                  formControlName="regraCiclo"
-                  class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  @for (r of regrasCiclo; track r) {
-                    <option [value]="r">{{ regraCicloLabels[r] }}</option>
-                  }
-                </select>
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="indDias">A cada (dias) *</label>
-                <input
-                  id="indDias"
-                  type="number"
-                  min="1"
-                  max="365"
-                  formControlName="periodicidadeDias"
-                  class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-medium text-slate-600" for="indAviso">Aviso prévio (dias)</label>
-                <input
-                  id="indAviso"
-                  type="number"
-                  min="0"
-                  max="90"
-                  formControlName="diasAvisoPrevio"
-                  class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-              </div>
-            </div>
-
-            <div class="space-y-1">
-              <label class="text-xs font-medium text-slate-600" for="indInicio">Início da vigência</label>
-              <input
-                id="indInicio"
-                type="date"
-                formControlName="inicioVigencia"
-                class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-
-            <button
-              type="submit"
-              class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60"
-              [disabled]="salvando()"
-            >
-              {{ salvando() ? 'Salvando…' : 'Salvar plano individual' }}
-            </button>
-          </form>
-        </div>
+          </div>
+        </form>
       </div>
 
       <!-- Lista de planos configurados -->
       <div class="rounded-xl border border-slate-200 bg-white p-5">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <h3 class="text-base font-semibold text-slate-900">Planos ativos ({{ planos().length }})</h3>
+          <h3 class="text-base font-semibold text-slate-900">Planos ativos ({{ planosFiltrados().length }})</h3>
           <div class="flex flex-wrap items-end gap-2">
             <select
               [ngModel]="filtroPlanoSetorId()"
@@ -784,7 +624,7 @@
             </select>
             <select
               [ngModel]="filtroPlanoSituacao()"
-              (ngModelChange)="filtroPlanoSituacao.set($event); carregarPlanosEAlertas()"
+              (ngModelChange)="filtroPlanoSituacao.set($event)"
               class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
             >
               <option value="">Todas situações</option>
@@ -797,7 +637,7 @@
 
         @if (carregandoPlanos()) {
           <p class="text-xs text-slate-500">Carregando planos…</p>
-        } @else if (planos().length === 0) {
+        } @else if (planosFiltrados().length === 0) {
           <p class="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
             Nenhum plano configurado para o filtro atual.
           </p>
@@ -808,7 +648,7 @@
                 <tr>
                   <th class="px-3 py-2">Papeleira</th>
                   <th class="px-3 py-2">Serviço</th>
-                  <th class="px-3 py-2">Frequência</th>
+                  <th class="px-3 py-2">Periodicidade</th>
                   <th class="px-3 py-2">Última execução válida</th>
                   <th class="px-3 py-2">Próximo vencimento</th>
                   <th class="px-3 py-2">Situação</th>
@@ -816,10 +656,15 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 bg-white">
-                @for (plano of planos(); track plano.id) {
+                @for (plano of planosFiltrados(); track plano.id) {
                   <tr>
                     <td class="px-3 py-2">
-                      <span class="font-mono font-semibold text-navy-800">{{ plano.papeleiraCodigo }}</span>
+                      <a
+                        [routerLink]="['/org/papeleiras', plano.papeleiraId]"
+                        class="font-mono font-semibold text-navy-800 hover:underline"
+                      >
+                        {{ plano.papeleiraCodigo }}
+                      </a>
                       <span class="block text-[11px] text-slate-400">{{ plano.setorNome }}</span>
                     </td>
                     <td class="px-3 py-2 text-slate-700">{{ tipoServicoLabels[plano.tipoServico] }}</td>
@@ -843,13 +688,12 @@
                     </td>
                     <td class="px-3 py-2 text-right">
                       <div class="inline-flex gap-1.5">
-                        <button
-                          type="button"
+                        <a
+                          [routerLink]="['/org/papeleiras', plano.papeleiraId]"
                           class="rounded border border-slate-300 px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50"
-                          (click)="carregarPlanoParaEdicao(plano)"
                         >
-                          Editar
-                        </button>
+                          Editar na papeleira
+                        </a>
                         <button
                           type="button"
                           class="rounded border border-rose-200 px-2 py-0.5 text-[11px] text-rose-700 hover:bg-rose-50"

@@ -15,8 +15,13 @@ import {
   PapeleiraImportacaoPreview,
   PapeleiraImportacaoResultado,
   PapeleiraRequest,
+  REGRA_CICLO_LABELS,
+  RegraCicloPapeleira,
+  TIPO_SERVICO_PAPELEIRA_LABELS,
+  TipoServicoPapeleira,
 } from '../../../models/papeleira';
 import { CadastrosOperacionaisApiService } from '../../../services/cadastros-operacionais-api.service';
+import { hojeIso } from '../../../services/data-local';
 import { mensagemHttp } from '../../../services/http-erro';
 import { PapeleiraApiService } from '../../../services/papeleira-api.service';
 
@@ -42,6 +47,24 @@ export class OrgPapeleirasListPage implements OnInit {
 
   readonly rotuloSetor = rotuloSetor;
   readonly condicaoLabels = CONDICAO_FISICA_LABELS;
+  readonly tipoServicoLabels = TIPO_SERVICO_PAPELEIRA_LABELS;
+  readonly regraCicloLabels = REGRA_CICLO_LABELS;
+  readonly tiposServico: TipoServicoPapeleira[] = [
+    'HIGIENIZACAO',
+    'VISTORIA',
+    'MANUTENCAO_PREVENTIVA',
+  ];
+  readonly regrasCiclo: RegraCicloPapeleira[] = ['INTERVALO_EXECUCAO', 'CICLO_FIXO'];
+
+  // Periodicidade inicial opcional no cadastro manual
+  readonly definirPeriodicidadeInicial = signal(false);
+  readonly formPlanoInicial = this.fb.nonNullable.group({
+    tipoServico: ['HIGIENIZACAO' as TipoServicoPapeleira, Validators.required],
+    regraCiclo: ['INTERVALO_EXECUCAO' as RegraCicloPapeleira, Validators.required],
+    periodicidadeDias: [15, [Validators.required, Validators.min(1), Validators.max(365)]],
+    vigenciaInicio: [hojeIso(), Validators.required],
+    diasAvisoPrevio: [3, [Validators.min(0), Validators.max(60)]],
+  });
 
   readonly modo = signal<ModoPainel>('lista');
   readonly carregando = signal(true);
@@ -240,6 +263,14 @@ export class OrgPapeleirasListPage implements OnInit {
       });
       this.pontoLat.set(null);
       this.pontoLng.set(null);
+      this.definirPeriodicidadeInicial.set(false);
+      this.formPlanoInicial.reset({
+        tipoServico: 'HIGIENIZACAO',
+        regraCiclo: 'INTERVALO_EXECUCAO',
+        periodicidadeDias: 15,
+        vigenciaInicio: hojeIso(),
+        diasAvisoPrevio: 3,
+      });
     }
     this.modo.set('manual');
   }
@@ -339,9 +370,41 @@ export class OrgPapeleirasListPage implements OnInit {
     const req$ = id == null ? this.papeleiraApi.criar(request) : this.papeleiraApi.atualizar(id, request);
     req$.subscribe({
       next: (salva) => {
+        const aviso = salva.foraDoSetor ? ' Atenção: ponto fora da área demarcada do setor.' : '';
+        if (id == null && this.definirPeriodicidadeInicial() && this.formPlanoInicial.valid) {
+          const p = this.formPlanoInicial.getRawValue();
+          this.papeleiraApi
+            .salvarPlano({
+              papeleiraId: salva.id,
+              tipoServico: p.tipoServico,
+              regraCiclo: p.regraCiclo,
+              periodicidadeDias: Number(p.periodicidadeDias),
+              vigenciaInicio: p.vigenciaInicio,
+              diasAvisoPrevio: Number(p.diasAvisoPrevio),
+              ativo: true,
+            })
+            .subscribe({
+              next: (planoSalvo) => {
+                this.salvando.set(false);
+                this.voltarParaLista();
+                this.ok.set(
+                  `Papeleira ${salva.codigo} cadastrada com periodicidade de ${this.tipoServicoLabels[planoSalvo.tipoServico]} (1º vencimento: ${planoSalvo.proximoVencimento}).${aviso}`,
+                );
+                this.carregar(0);
+              },
+              error: () => {
+                this.salvando.set(false);
+                this.voltarParaLista();
+                this.ok.set(
+                  `Papeleira ${salva.codigo} cadastrada, mas não foi possível salvar a periodicidade inicial.${aviso}`,
+                );
+                this.carregar(0);
+              },
+            });
+          return;
+        }
         this.salvando.set(false);
         this.voltarParaLista();
-        const aviso = salva.foraDoSetor ? ' Atenção: ponto fora da área demarcada do setor.' : '';
         this.ok.set(
           (id == null
             ? `Papeleira ${salva.codigo} cadastrada.`

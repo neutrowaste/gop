@@ -1,6 +1,12 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormBuilder,
+  FormsModule,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import {
@@ -8,6 +14,7 @@ import {
   DIA_SEMANA_OPCOES,
   DiaSemana,
   Escala,
+  MODO_SELECAO_PAPELEIRA_LABELS,
   Setor,
   TIPO_ESCALA_LABELS,
   TURNO_LABELS,
@@ -19,9 +26,19 @@ import {
   rotuloSetor,
 } from '../../../models/cadastros-operacionais';
 import { OrganizacaoUsuario } from '../../../models/organizacao';
+import {
+  PapeleiraDemanda,
+  PlanejamentoPapeleira,
+  SITUACAO_PRAZO_LABELS,
+  STATUS_DEMANDA_LABELS,
+  SituacaoPrazoPapeleira,
+  StatusDemandaPapeleira,
+  TIPO_SERVICO_PAPELEIRA_LABELS,
+} from '../../../models/papeleira';
 import { CadastrosOperacionaisApiService } from '../../../services/cadastros-operacionais-api.service';
 import { mensagemHttp } from '../../../services/http-erro';
 import { OrganizacaoApiService } from '../../../services/organizacao-api.service';
+import { PapeleiraApiService } from '../../../services/papeleira-api.service';
 
 function minLengthArray(min: number) {
   return (control: AbstractControl) => {
@@ -32,7 +49,7 @@ function minLengthArray(min: number) {
 
 @Component({
   selector: 'app-org-escala-detail-page',
-  imports: [ReactiveFormsModule, RouterLink, DecimalPipe],
+  imports: [DecimalPipe, FormsModule, ReactiveFormsModule, RouterLink],
   templateUrl: './org-escala-detail.page.html',
 })
 export class OrgEscalaDetailPage implements OnInit {
@@ -41,12 +58,17 @@ export class OrgEscalaDetailPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(CadastrosOperacionaisApiService);
   private readonly orgApi = inject(OrganizacaoApiService);
+  private readonly papeleiraApi = inject(PapeleiraApiService);
 
   readonly turnoOpcoes = TURNO_OPCOES;
   readonly turnoLabels = TURNO_LABELS;
   readonly tipoLabels = TIPO_ESCALA_LABELS;
   readonly diaSemanaOpcoes = DIA_SEMANA_OPCOES;
   readonly rotuloSetor = rotuloSetor;
+  readonly modoSelecaoPapLabels = MODO_SELECAO_PAPELEIRA_LABELS;
+  readonly tipoServicoPapLabels = TIPO_SERVICO_PAPELEIRA_LABELS;
+  readonly statusDemandaLabels = STATUS_DEMANDA_LABELS;
+  readonly situacaoPrazoLabels = SITUACAO_PRAZO_LABELS;
 
   readonly carregando = signal(true);
   readonly salvando = signal(false);
@@ -58,12 +80,28 @@ export class OrgEscalaDetailPage implements OnInit {
   readonly colaboradores = signal<Colaborador[]>([]);
   readonly supervisores = signal<OrganizacaoUsuario[]>([]);
 
+  // Varrição — plano de trechos
   readonly trechosDoDia = signal<TrechoExecucao[]>([]);
   readonly trechosDisponiveis = signal<Trecho[]>([]);
   readonly carregandoPlano = signal(true);
   readonly salvandoPlano = signal(false);
   readonly erroPlano = signal<string | null>(null);
   readonly mostrarFormTrecho = signal(false);
+
+  // Papeleiras — planejamento e demandas vinculadas à escala
+  readonly planejamentoPap = signal<PlanejamentoPapeleira | null>(null);
+  readonly carregandoDemandasPap = signal(false);
+  readonly erroDemandasPap = signal<string | null>(null);
+  readonly demandaReprogramando = signal<PapeleiraDemanda | null>(null);
+  readonly demandaCancelando = signal<PapeleiraDemanda | null>(null);
+  readonly motivoCancelamentoDemanda = signal('');
+
+  readonly formReprogramar = this.fb.nonNullable.group({
+    dataPrevista: ['', Validators.required],
+    turno: ['MANHA' as Turno, Validators.required],
+    supervisorUsuarioId: [0, [Validators.required, Validators.min(1)]],
+    motivo: ['', [Validators.required, Validators.minLength(3)]],
+  });
 
   readonly formTrecho = this.fb.nonNullable.group({
     trechoId: [0, [Validators.required, Validators.min(1)]],
@@ -92,6 +130,10 @@ export class OrgEscalaDetailPage implements OnInit {
     const item = this.escala();
     return item != null && item.ativo;
   });
+
+  readonly ehPapeleiras = computed(
+    () => this.escala()?.moduloCodigo?.toUpperCase() === 'COLETA_PAPELEIRAS',
+  );
 
   readonly modeloFrequencia = computed(() => {
     const item = this.escala();
@@ -124,7 +166,6 @@ export class OrgEscalaDetailPage implements OnInit {
     });
 
     this.carregar();
-    this.carregarPlano();
   }
 
   carregar(): void {
@@ -160,10 +201,54 @@ export class OrgEscalaDetailPage implements OnInit {
           this.form.controls.supervisorUsuarioId.disable({ emitEvent: false });
         }
         this.carregando.set(false);
+
+        if (escala.moduloCodigo?.toUpperCase() === 'COLETA_PAPELEIRAS') {
+          this.carregandoPlano.set(false);
+          if (!(escala.tipo === 'FREQUENCIA' && escala.origemId == null)) {
+            this.carregarDemandasPapeleiras();
+          }
+        } else {
+          this.carregarPlano();
+        }
       },
       error: (erro: unknown) => {
         this.erro.set(mensagemHttp(erro, 'Falha ao carregar escala'));
         this.carregando.set(false);
+      },
+    });
+  }
+
+  carregarDemandasPapeleiras(): void {
+    this.carregandoDemandasPap.set(true);
+    this.erroDemandasPap.set(null);
+    this.papeleiraApi.buscarPlanejamentoPorEscala(this.id).subscribe({
+      next: (plan) => {
+        this.planejamentoPap.set(plan);
+        this.carregandoDemandasPap.set(false);
+      },
+      error: (err: unknown) => {
+        this.erroDemandasPap.set(mensagemHttp(err, 'Falha ao carregar demandas de papeleiras'));
+        this.carregandoDemandasPap.set(false);
+      },
+    });
+  }
+
+  publicarEscala(): void {
+    this.salvando.set(true);
+    this.erro.set(null);
+    this.ok.set(null);
+    this.api.publicarEscala(this.id).subscribe({
+      next: (escala) => {
+        this.escala.set(escala);
+        this.salvando.set(false);
+        this.ok.set('Escala publicada e demandas liberadas para o supervisor em campo.');
+        if (this.ehPapeleiras()) {
+          this.carregarDemandasPapeleiras();
+        }
+      },
+      error: (err: unknown) => {
+        this.salvando.set(false);
+        this.erro.set(mensagemHttp(err, 'Falha ao publicar escala'));
       },
     });
   }
@@ -186,7 +271,7 @@ export class OrgEscalaDetailPage implements OnInit {
         diasSemana: frequenciaModelo ? raw.diasSemana : (item?.diasSemana ?? []),
         turno: raw.turno,
         setorId: Number(raw.setorId),
-        colaboradorIds: raw.colaboradorIds,
+        colaboradorIds: this.ehPapeleiras() ? [] : raw.colaboradorIds,
         supervisorUsuarioId: Number(raw.supervisorUsuarioId),
       })
       .subscribe({
@@ -194,10 +279,13 @@ export class OrgEscalaDetailPage implements OnInit {
           this.escala.set(escala);
           this.ok.set(
             frequenciaModelo
-              ? 'Frequência atualizada. A equipe de hoje, se já gerada, também foi atualizada.'
+              ? 'Frequência atualizada. A escala de hoje, se já gerada, também foi atualizada.'
               : 'Escala atualizada.',
           );
           this.salvando.set(false);
+          if (this.ehPapeleiras() && !frequenciaModelo) {
+            this.carregarDemandasPapeleiras();
+          }
         },
         error: (erro: unknown) => {
           this.erro.set(mensagemHttp(erro, 'Falha ao atualizar escala'));
@@ -209,8 +297,8 @@ export class OrgEscalaDetailPage implements OnInit {
   cancelar(): void {
     const frequencia = this.modeloFrequencia() || this.instanciaFrequencia();
     const mensagem = frequencia
-      ? 'Cancelar esta frequência? Ela deixa de valer nos dias da semana e os colaboradores ficam livres para outra escala.'
-      : 'Cancelar esta escala avulsa?';
+      ? 'Cancelar esta frequência? Ela deixa de valer nos dias da semana e as demandas pendentes vinculadas serão canceladas.'
+      : 'Cancelar esta escala avulsa? As demandas pendentes/programadas vinculadas também serão canceladas.';
     if (!confirm(mensagem)) {
       return;
     }
@@ -219,6 +307,111 @@ export class OrgEscalaDetailPage implements OnInit {
       error: (erro: unknown) => this.erro.set(mensagemHttp(erro, 'Falha ao cancelar escala')),
     });
   }
+
+  // ===== Ações de Demandas de Papeleiras =====
+
+  abrirReprogramarDemanda(demanda: PapeleiraDemanda): void {
+    this.demandaReprogramando.set(demanda);
+    this.formReprogramar.reset({
+      dataPrevista: demanda.dataPrevista,
+      turno: demanda.turno,
+      supervisorUsuarioId: demanda.supervisorUsuarioId,
+      motivo: '',
+    });
+  }
+
+  confirmarReprogramarDemanda(): void {
+    const alvo = this.demandaReprogramando();
+    if (!alvo || this.formReprogramar.invalid) {
+      this.formReprogramar.markAllAsTouched();
+      return;
+    }
+    const v = this.formReprogramar.getRawValue();
+    this.salvando.set(true);
+    this.erroDemandasPap.set(null);
+    this.papeleiraApi
+      .reprogramarDemanda(alvo.id, {
+        dataPrevista: v.dataPrevista,
+        turno: v.turno,
+        supervisorUsuarioId: Number(v.supervisorUsuarioId),
+        motivo: v.motivo.trim(),
+      })
+      .subscribe({
+        next: () => {
+          this.salvando.set(false);
+          this.demandaReprogramando.set(null);
+          this.ok.set(`Demanda da papeleira ${alvo.papeleiraCodigo} reprogramada com auditoria.`);
+          this.carregarDemandasPapeleiras();
+        },
+        error: (err: unknown) => {
+          this.salvando.set(false);
+          this.erroDemandasPap.set(mensagemHttp(err, 'Falha ao reprogramar demanda'));
+        },
+      });
+  }
+
+  abrirCancelarDemanda(demanda: PapeleiraDemanda): void {
+    this.demandaCancelando.set(demanda);
+    this.motivoCancelamentoDemanda.set('');
+  }
+
+  confirmarCancelarDemanda(): void {
+    const alvo = this.demandaCancelando();
+    const motivo = this.motivoCancelamentoDemanda().trim();
+    if (!alvo || !motivo) {
+      return;
+    }
+    this.salvando.set(true);
+    this.erroDemandasPap.set(null);
+    this.papeleiraApi.cancelarDemanda(alvo.id, motivo).subscribe({
+      next: () => {
+        this.salvando.set(false);
+        this.demandaCancelando.set(null);
+        this.ok.set(`Demanda da papeleira ${alvo.papeleiraCodigo} cancelada com histórico.`);
+        this.carregarDemandasPapeleiras();
+      },
+      error: (err: unknown) => {
+        this.salvando.set(false);
+        this.erroDemandasPap.set(mensagemHttp(err, 'Falha ao cancelar demanda'));
+      },
+    });
+  }
+
+  podeAlterarDemanda(demanda: PapeleiraDemanda): boolean {
+    return demanda.status === 'PENDENTE' || demanda.status === 'PROGRAMADA';
+  }
+
+  classeStatusDemanda(status: StatusDemandaPapeleira): string {
+    switch (status) {
+      case 'PROGRAMADA':
+        return 'border-sky-200 bg-sky-50 text-sky-800';
+      case 'EM_EXECUCAO':
+        return 'border-indigo-200 bg-indigo-50 text-indigo-800';
+      case 'CONCLUIDA':
+        return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+      case 'NAO_REALIZADA':
+        return 'border-amber-200 bg-amber-50 text-amber-800';
+      case 'CANCELADA':
+        return 'border-rose-200 bg-rose-50 text-rose-700';
+      default:
+        return 'border-slate-200 bg-slate-100 text-slate-600';
+    }
+  }
+
+  classeSituacaoPrazo(situacao: SituacaoPrazoPapeleira): string {
+    switch (situacao) {
+      case 'VENCIDA':
+        return 'text-rose-700 font-semibold';
+      case 'A_VENCER':
+        return 'text-amber-700 font-medium';
+      case 'NO_PRAZO':
+        return 'text-emerald-700';
+      default:
+        return 'text-slate-500';
+    }
+  }
+
+  // ===== Plano de trechos (Varrição) =====
 
   carregarPlano(): void {
     this.carregandoPlano.set(true);
@@ -335,6 +528,9 @@ export class OrgEscalaDetailPage implements OnInit {
   }
 
   resumoColaboradores(item: Escala): string {
+    if (item.moduloCodigo?.toUpperCase() === 'COLETA_PAPELEIRAS') {
+      return `Supervisor ${item.supervisorNome} (celular/GPS, sem Lutocar)`;
+    }
     return item.colaboradores.map((c) => `${c.nome} (${c.equipamentoCodigo})`).join(' · ') || 'Sem colaboradores';
   }
 
@@ -344,6 +540,12 @@ export class OrgEscalaDetailPage implements OnInit {
     } else {
       this.form.controls.diasSemana.clearValidators();
     }
+    if (escala.moduloCodigo?.toUpperCase() === 'COLETA_PAPELEIRAS') {
+      this.form.controls.colaboradorIds.clearValidators();
+    } else {
+      this.form.controls.colaboradorIds.setValidators(minLengthArray(1));
+    }
     this.form.controls.diasSemana.updateValueAndValidity({ emitEvent: false });
+    this.form.controls.colaboradorIds.updateValueAndValidity({ emitEvent: false });
   }
 }

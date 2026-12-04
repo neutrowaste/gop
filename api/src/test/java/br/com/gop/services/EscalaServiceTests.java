@@ -1,20 +1,31 @@
 package br.com.gop.services;
 
+import br.com.gop.models.ChecklistModelo;
+import br.com.gop.models.ChecklistVersao;
 import br.com.gop.models.Colaborador;
 import br.com.gop.models.Empresa;
 import br.com.gop.models.Equipamento;
 import br.com.gop.models.Escala;
+import br.com.gop.models.EscalaPapeleiraServico;
 import br.com.gop.models.EscalaRequest;
 import br.com.gop.models.EscalaResponse;
+import br.com.gop.models.ModoSelecaoPapeleira;
+import br.com.gop.models.Modulo;
+import br.com.gop.models.PlanejamentoServicoItemRequest;
 import br.com.gop.models.Setor;
 import br.com.gop.models.StatusEscala;
 import br.com.gop.models.StatusTrecho;
+import br.com.gop.models.StatusVersaoChecklist;
 import br.com.gop.models.TipoEscala;
+import br.com.gop.models.TipoServicoPapeleira;
 import br.com.gop.models.Trecho;
 import br.com.gop.models.TrechoExecucao;
 import br.com.gop.models.Turno;
 import br.com.gop.models.Usuario;
+import br.com.gop.repositories.ChecklistVersaoRepository;
+import br.com.gop.repositories.EscalaPapeleiraServicoRepository;
 import br.com.gop.repositories.EscalaRepository;
+import br.com.gop.repositories.PlanejamentoPapeleiraRepository;
 import br.com.gop.repositories.TrechoExecucaoRepository;
 import br.com.gop.repositories.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,6 +80,14 @@ class EscalaServiceTests {
 	private TrechoExecucaoRepository trechoExecucaoRepository;
 	@Mock
 	private AuditoriaService auditoriaService;
+	@Mock
+	private EscalaPapeleiraServicoRepository escalaPapeleiraServicoRepository;
+	@Mock
+	private ChecklistVersaoRepository checklistVersaoRepository;
+	@Mock
+	private PlanejamentoPapeleiraRepository planejamentoPapeleiraRepository;
+	@Mock
+	private PlanejamentoPapeleiraService planejamentoPapeleiraService;
 
 	private EscalaService service;
 	private Empresa empresa;
@@ -300,6 +319,52 @@ class EscalaServiceTests {
 		assertThat(captor.getValue().getStatus()).isEqualTo(StatusTrecho.PLANEJADO);
 	}
 
+	@Test
+	void criaEscalaDePapeleirasApenasComSupervisorSemColaboradoresESemLutocar() {
+		br.com.gop.models.Modulo moduloPap = new br.com.gop.models.Modulo();
+		moduloPap.setId(3L);
+		moduloPap.setCodigo(PapeleiraService.CODIGO_MODULO);
+		Setor setorPap = new Setor();
+		setorPap.setId(40L);
+		setorPap.setNome("Setor A007");
+		setorPap.setModulo(moduloPap);
+		when(setorService.buscarEntidade(1L, 40L)).thenReturn(setorPap);
+
+		EscalaResponse res = service.criar(1L, new EscalaRequest(
+			TipoEscala.AVULSA,
+			QUARTA,
+			List.of(),
+			Turno.MANHA,
+			40L,
+			List.of(),
+			8L,
+			List.of(),
+			true
+		));
+
+		assertThat(res.moduloCodigo()).isEqualTo(PapeleiraService.CODIGO_MODULO);
+		assertThat(res.colaboradores()).isEmpty();
+		assertThat(res.supervisorUsuarioId()).isEqualTo(8L);
+		assertThat(res.status()).isEqualTo(StatusEscala.PUBLICADA);
+	}
+
+	@Test
+	void escalaDeVarriacaoContinuaExigindoColaboradorComLutocar() {
+		assertThatThrownBy(() -> service.criar(1L, new EscalaRequest(
+			TipoEscala.AVULSA,
+			QUARTA,
+			List.of(),
+			Turno.MANHA,
+			4L,
+			List.of(),
+			8L,
+			List.of(),
+			true
+		)))
+			.isInstanceOf(RegraNegocioException.class)
+			.hasMessageContaining("exige ao menos um colaborador");
+	}
+
 	private EscalaRequest pedidoAvulsa(LocalDate data, List<Long> colaboradorIds) {
 		return new EscalaRequest(
 			TipoEscala.AVULSA,
@@ -395,5 +460,130 @@ class EscalaServiceTests {
 		item.setEquipamento(equipamento);
 		item.setAtivo(true);
 		return item;
+	}
+
+	@Test
+	void frequenciaDePapeleirasMaterializaDemandasNoDiaCorrespondente() {
+		EscalaService unificado = new EscalaService(
+			empresaService,
+			setorService,
+			colaboradorService,
+			trechoService,
+			usuarioRepository,
+			escalaRepository,
+			trechoExecucaoRepository,
+			escalaPapeleiraServicoRepository,
+			checklistVersaoRepository,
+			planejamentoPapeleiraRepository,
+			planejamentoPapeleiraService,
+			auditoriaService,
+			Clock.fixed(INSTANTE, FUSO)
+		);
+
+		Modulo modPap = new Modulo();
+		modPap.setCodigo("COLETA_PAPELEIRAS");
+		Setor setorPap = new Setor();
+		setorPap.setId(44L);
+		setorPap.setNome("Setor Papeleiras A007");
+		setorPap.setModulo(modPap);
+		when(setorService.buscarEntidade(1L, 44L)).thenReturn(setorPap);
+
+		ChecklistModelo modHig = new ChecklistModelo();
+		modHig.setId(500L);
+		modHig.setCodigo("CHK-HIG");
+		modHig.setNome("Higienização");
+		modHig.setTipoServico(TipoServicoPapeleira.HIGIENIZACAO);
+		ChecklistVersao vHig = new ChecklistVersao();
+		vHig.setId(501L);
+		vHig.setModelo(modHig);
+		vHig.setNumeroVersao(1);
+		vHig.setStatus(StatusVersaoChecklist.PUBLICADA);
+
+		when(checklistVersaoRepository.findByIdAndEmpresaIdComItens(501L, 1L)).thenReturn(Optional.of(vHig));
+		when(escalaPapeleiraServicoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+		when(escalaPapeleiraServicoRepository.findByEmpresaIdAndEscalaIdOrderByIdAsc(eq(1L), anyLong())).thenAnswer(inv -> {
+			EscalaPapeleiraServico item = new EscalaPapeleiraServico();
+			item.setEmpresa(empresa);
+			item.setTipoServico(TipoServicoPapeleira.HIGIENIZACAO);
+			item.setChecklistVersao(vHig);
+			return List.of(item);
+		});
+		when(planejamentoPapeleiraRepository.findFirstByEmpresaIdAndEscalaIdOrderByIdDesc(eq(1L), anyLong()))
+			.thenReturn(Optional.empty());
+
+		AtomicLong seq = new AtomicLong(300L);
+		when(escalaRepository.save(any(Escala.class))).thenAnswer(inv -> {
+			Escala e = inv.getArgument(0);
+			if (e.getId() == null) {
+				e.setId(seq.incrementAndGet());
+			}
+			return e;
+		});
+
+		EscalaResponse res = unificado.criar(1L, new EscalaRequest(
+			TipoEscala.FREQUENCIA,
+			null,
+			List.of(DayOfWeek.WEDNESDAY),
+			Turno.MANHA,
+			44L,
+			List.of(),
+			8L,
+			List.of(),
+			true,
+			ModoSelecaoPapeleira.VENCIDAS_A_VENCER,
+			List.of(new PlanejamentoServicoItemRequest(TipoServicoPapeleira.HIGIENIZACAO, 501L)),
+			List.of(),
+			true
+		));
+
+		assertThat(res.moduloCodigo()).isEqualTo("COLETA_PAPELEIRAS");
+		assertThat(res.papeleiraModoSelecao()).isEqualTo(ModoSelecaoPapeleira.VENCIDAS_A_VENCER);
+		assertThat(res.papeleiraServicos()).hasSize(1);
+		// Como QUARTA (19/08/2026) está em diasSemana, gerou instância hoje e chamou materializarParaEscala
+		verify(planejamentoPapeleiraService, times(1))
+			.materializarParaEscala(any(Escala.class), any(), eq(null), eq(false));
+	}
+
+	@Test
+	void cancelarEscalaDePapeleirasPropagaCancelamentoParaPlanejamento() {
+		EscalaService unificado = new EscalaService(
+			empresaService,
+			setorService,
+			colaboradorService,
+			trechoService,
+			usuarioRepository,
+			escalaRepository,
+			trechoExecucaoRepository,
+			escalaPapeleiraServicoRepository,
+			checklistVersaoRepository,
+			planejamentoPapeleiraRepository,
+			planejamentoPapeleiraService,
+			auditoriaService,
+			Clock.fixed(INSTANTE, FUSO)
+		);
+
+		Modulo modPap = new Modulo();
+		modPap.setCodigo("COLETA_PAPELEIRAS");
+		Setor setorPap = new Setor();
+		setorPap.setId(44L);
+		setorPap.setNome("Setor Papeleiras A007");
+		setorPap.setModulo(modPap);
+
+		Escala avulsaPap = new Escala();
+		avulsaPap.setId(900L);
+		avulsaPap.setEmpresa(empresa);
+		avulsaPap.setTipo(TipoEscala.AVULSA);
+		avulsaPap.setData(QUARTA);
+		avulsaPap.setTurno(Turno.MANHA);
+		avulsaPap.setSetor(setorPap);
+		avulsaPap.setSupervisor(supervisor);
+		avulsaPap.setStatus(StatusEscala.PUBLICADA);
+		avulsaPap.setAtivo(true);
+
+		when(escalaRepository.findByIdAndEmpresaId(900L, 1L)).thenReturn(Optional.of(avulsaPap));
+
+		unificado.desativar(1L, 900L);
+
+		verify(planejamentoPapeleiraService).cancelarPorEscala(1L, 900L, "Escala cancelada", null);
 	}
 }

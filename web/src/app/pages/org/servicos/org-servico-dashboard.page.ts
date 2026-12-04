@@ -2,9 +2,10 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, Injector, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { EMPTY, catchError, forkJoin, interval, map, of, startWith, switchMap } from 'rxjs';
+import { EMPTY, catchError, combineLatest, forkJoin, interval, map, of, startWith, switchMap } from 'rxjs';
 
 import { MapaOperacionalComponent } from '../../../components/mapa-operacional/mapa-operacional.component';
+import { OrgPapeleirasDashboardComponent } from './org-papeleiras-dashboard.component';
 import {
   Escala,
   Ocorrencia,
@@ -84,7 +85,7 @@ export interface SetorPainel {
 
 @Component({
   selector: 'app-org-servico-dashboard-page',
-  imports: [DatePipe, DecimalPipe, RouterLink, MapaOperacionalComponent],
+  imports: [DatePipe, DecimalPipe, RouterLink, MapaOperacionalComponent, OrgPapeleirasDashboardComponent],
   templateUrl: './org-servico-dashboard.page.html',
   host: {
     class: 'block h-full min-h-0',
@@ -104,6 +105,7 @@ export class OrgServicoDashboardPage implements OnInit {
   );
 
   readonly codigo = computed(() => this.codigoParam());
+  readonly ehPapeleiras = computed(() => this.codigo() === 'COLETA_PAPELEIRAS');
   readonly nome = computed(
     () => this.modulo()?.nome || NOMES_SERVICO[this.codigo()] || this.codigo(),
   );
@@ -275,6 +277,10 @@ export class OrgServicoDashboardPage implements OnInit {
         switchMap((codigo) => {
           this.setorFocoId.set(null);
           this.escalaFocoId.set(null);
+          if (codigo === 'COLETA_PAPELEIRAS') {
+            this.setorIds.set(null);
+            return EMPTY;
+          }
           return this.orgApi.listarModulosContratados().pipe(
             catchError(() => of([] as EmpresaModulo[])),
             switchMap((modulos) => {
@@ -299,10 +305,16 @@ export class OrgServicoDashboardPage implements OnInit {
         this.reconciliarFoco();
       });
 
-    toObservable(this.dataSelecionada, { injector: this.injector })
+    combineLatest([
+      toObservable(this.codigo, { injector: this.injector }),
+      toObservable(this.dataSelecionada, { injector: this.injector }),
+    ])
       .pipe(
-        switchMap((data) =>
-          interval(INTERVALO_POLLING_MS).pipe(
+        switchMap(([codigo, data]) => {
+          if (codigo === 'COLETA_PAPELEIRAS') {
+            return EMPTY;
+          }
+          return interval(INTERVALO_POLLING_MS).pipe(
             startWith(0),
             switchMap(() =>
               forkJoin({
@@ -317,8 +329,8 @@ export class OrgServicoDashboardPage implements OnInit {
                 }),
               ),
             ),
-          ),
-        ),
+          );
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ mapa, escalas, ocorrencias }) => {

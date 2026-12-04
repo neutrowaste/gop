@@ -9,9 +9,17 @@ import {
   CONDICAO_FISICA_LABELS,
   Papeleira,
   PapeleiraAuditoria,
+  PapeleiraPlano,
   PapeleiraRequest,
+  REGRA_CICLO_LABELS,
+  RegraCicloPapeleira,
+  SITUACAO_PRAZO_LABELS,
+  SituacaoPrazoPapeleira,
+  TIPO_SERVICO_PAPELEIRA_LABELS,
+  TipoServicoPapeleira,
 } from '../../../models/papeleira';
 import { CadastrosOperacionaisApiService } from '../../../services/cadastros-operacionais-api.service';
+import { hojeIso } from '../../../services/data-local';
 import { mensagemHttp } from '../../../services/http-erro';
 import { PapeleiraApiService } from '../../../services/papeleira-api.service';
 
@@ -35,6 +43,15 @@ export class OrgPapeleiraDetailPage implements OnInit {
 
   readonly rotuloSetor = rotuloSetor;
   readonly condicaoLabels = CONDICAO_FISICA_LABELS;
+  readonly tipoServicoLabels = TIPO_SERVICO_PAPELEIRA_LABELS;
+  readonly regraCicloLabels = REGRA_CICLO_LABELS;
+  readonly situacaoPrazoLabels = SITUACAO_PRAZO_LABELS;
+  readonly tiposServico: TipoServicoPapeleira[] = [
+    'HIGIENIZACAO',
+    'VISTORIA',
+    'MANUTENCAO_PREVENTIVA',
+  ];
+  readonly regrasCiclo: RegraCicloPapeleira[] = ['INTERVALO_EXECUCAO', 'CICLO_FIXO'];
 
   readonly carregando = signal(true);
   readonly salvando = signal(false);
@@ -45,6 +62,8 @@ export class OrgPapeleiraDetailPage implements OnInit {
   readonly papeleira = signal<Papeleira | null>(null);
   readonly setores = signal<Setor[]>([]);
   readonly auditoria = signal<PapeleiraAuditoria[]>([]);
+  readonly planos = signal<PapeleiraPlano[]>([]);
+  readonly mostrarFormPlano = signal(false);
   readonly latEdit = signal<number | null>(null);
   readonly lngEdit = signal<number | null>(null);
   readonly motivoInativacao = signal('');
@@ -61,6 +80,14 @@ export class OrgPapeleiraDetailPage implements OnInit {
     codigoContrato: ['', [Validators.maxLength(80)]],
     dataInstalacao: [''],
     observacoes: ['', [Validators.maxLength(500)]],
+  });
+
+  readonly formPlano = this.fb.nonNullable.group({
+    tipoServico: ['HIGIENIZACAO' as TipoServicoPapeleira, Validators.required],
+    regraCiclo: ['INTERVALO_EXECUCAO' as RegraCicloPapeleira, Validators.required],
+    periodicidadeDias: [15, [Validators.required, Validators.min(1), Validators.max(365)]],
+    vigenciaInicio: [hojeIso(), Validators.required],
+    diasAvisoPrevio: [3, [Validators.min(0), Validators.max(60)]],
   });
 
   private id = 0;
@@ -94,6 +121,99 @@ export class OrgPapeleiraDetailPage implements OnInit {
       next: (lista) => this.auditoria.set(lista),
       error: () => this.auditoria.set([]),
     });
+    this.carregarPlanos();
+  }
+
+  carregarPlanos(): void {
+    this.papeleiraApi.listarPlanos({ papeleiraId: this.id, somenteAtivos: true }).subscribe({
+      next: (lista) => this.planos.set(lista),
+      error: () => this.planos.set([]),
+    });
+  }
+
+  abrirNovoPlano(plano?: PapeleiraPlano): void {
+    if (plano) {
+      this.formPlano.reset({
+        tipoServico: plano.tipoServico,
+        regraCiclo: plano.regraCiclo,
+        periodicidadeDias: plano.periodicidadeDias,
+        vigenciaInicio: plano.vigenciaInicio,
+        diasAvisoPrevio: plano.diasAvisoPrevio,
+      });
+    } else {
+      this.formPlano.reset({
+        tipoServico: 'HIGIENIZACAO',
+        regraCiclo: 'INTERVALO_EXECUCAO',
+        periodicidadeDias: 15,
+        vigenciaInicio: hojeIso(),
+        diasAvisoPrevio: 3,
+      });
+    }
+    this.mostrarFormPlano.set(true);
+  }
+
+  salvarPlano(): void {
+    if (this.formPlano.invalid) {
+      this.formPlano.markAllAsTouched();
+      return;
+    }
+    const v = this.formPlano.getRawValue();
+    this.salvando.set(true);
+    this.erro.set(null);
+    this.ok.set(null);
+    this.papeleiraApi
+      .salvarPlano({
+        papeleiraId: this.id,
+        tipoServico: v.tipoServico,
+        regraCiclo: v.regraCiclo,
+        periodicidadeDias: Number(v.periodicidadeDias),
+        vigenciaInicio: v.vigenciaInicio,
+        diasAvisoPrevio: Number(v.diasAvisoPrevio),
+        ativo: true,
+      })
+      .subscribe({
+        next: (salvo) => {
+          this.salvando.set(false);
+          this.mostrarFormPlano.set(false);
+          this.ok.set(
+            `Periodicidade de ${this.tipoServicoLabels[salvo.tipoServico]} salva (próximo vencimento: ${salvo.proximoVencimento}).`,
+          );
+          this.carregarPlanos();
+        },
+        error: (err: unknown) => {
+          this.salvando.set(false);
+          this.erro.set(mensagemHttp(err, 'Falha ao salvar periodicidade da papeleira'));
+        },
+      });
+  }
+
+  desativarPlano(plano: PapeleiraPlano): void {
+    this.salvando.set(true);
+    this.erro.set(null);
+    this.papeleiraApi.desativarPlano(plano.id).subscribe({
+      next: () => {
+        this.salvando.set(false);
+        this.ok.set(`Periodicidade de ${this.tipoServicoLabels[plano.tipoServico]} desativada.`);
+        this.carregarPlanos();
+      },
+      error: (err: unknown) => {
+        this.salvando.set(false);
+        this.erro.set(mensagemHttp(err, 'Falha ao desativar periodicidade'));
+      },
+    });
+  }
+
+  classeSituacaoPrazo(situacao: SituacaoPrazoPapeleira): string {
+    switch (situacao) {
+      case 'VENCIDA':
+        return 'border-rose-200 bg-rose-50 text-rose-700';
+      case 'A_VENCER':
+        return 'border-amber-200 bg-amber-50 text-amber-800';
+      case 'NO_PRAZO':
+        return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+      default:
+        return 'border-slate-200 bg-slate-100 text-slate-600';
+    }
   }
 
   setorAtual(): Setor | null {

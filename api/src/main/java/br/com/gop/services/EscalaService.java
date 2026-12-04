@@ -1,21 +1,32 @@
 package br.com.gop.services;
 
+import br.com.gop.models.ChecklistVersao;
 import br.com.gop.models.Colaborador;
 import br.com.gop.models.Empresa;
 import br.com.gop.models.Equipamento;
 import br.com.gop.models.Escala;
 import br.com.gop.models.EscalaColaboradorResponse;
+import br.com.gop.models.EscalaPapeleiraServico;
 import br.com.gop.models.EscalaRequest;
 import br.com.gop.models.EscalaResponse;
+import br.com.gop.models.ModoSelecaoPapeleira;
+import br.com.gop.models.PlanejamentoPapeleira;
+import br.com.gop.models.PlanejamentoServicoItemRequest;
+import br.com.gop.models.PlanejamentoServicoItemResponse;
 import br.com.gop.models.Setor;
 import br.com.gop.models.StatusEscala;
 import br.com.gop.models.StatusTrecho;
+import br.com.gop.models.StatusVersaoChecklist;
 import br.com.gop.models.TipoEscala;
+import br.com.gop.models.TipoServicoPapeleira;
 import br.com.gop.models.Trecho;
 import br.com.gop.models.TrechoExecucao;
 import br.com.gop.models.Turno;
 import br.com.gop.models.Usuario;
+import br.com.gop.repositories.ChecklistVersaoRepository;
+import br.com.gop.repositories.EscalaPapeleiraServicoRepository;
 import br.com.gop.repositories.EscalaRepository;
+import br.com.gop.repositories.PlanejamentoPapeleiraRepository;
 import br.com.gop.repositories.TrechoExecucaoRepository;
 import br.com.gop.repositories.UsuarioRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -69,6 +80,10 @@ public class EscalaService {
 	private final UsuarioRepository usuarioRepository;
 	private final EscalaRepository escalaRepository;
 	private final TrechoExecucaoRepository trechoExecucaoRepository;
+	private final EscalaPapeleiraServicoRepository escalaPapeleiraServicoRepository;
+	private final ChecklistVersaoRepository checklistVersaoRepository;
+	private final PlanejamentoPapeleiraRepository planejamentoPapeleiraRepository;
+	private final PlanejamentoPapeleiraService planejamentoPapeleiraService;
 	private final AuditoriaService auditoriaService;
 	private final Clock clock;
 
@@ -81,6 +96,10 @@ public class EscalaService {
 		UsuarioRepository usuarioRepository,
 		EscalaRepository escalaRepository,
 		TrechoExecucaoRepository trechoExecucaoRepository,
+		EscalaPapeleiraServicoRepository escalaPapeleiraServicoRepository,
+		ChecklistVersaoRepository checklistVersaoRepository,
+		PlanejamentoPapeleiraRepository planejamentoPapeleiraRepository,
+		PlanejamentoPapeleiraService planejamentoPapeleiraService,
 		AuditoriaService auditoriaService
 	) {
 		this(
@@ -91,6 +110,10 @@ public class EscalaService {
 			usuarioRepository,
 			escalaRepository,
 			trechoExecucaoRepository,
+			escalaPapeleiraServicoRepository,
+			checklistVersaoRepository,
+			planejamentoPapeleiraRepository,
+			planejamentoPapeleiraService,
 			auditoriaService,
 			Clock.system(FUSO_OPERACIONAL)
 		);
@@ -107,6 +130,38 @@ public class EscalaService {
 		AuditoriaService auditoriaService,
 		Clock clock
 	) {
+		this(
+			empresaService,
+			setorService,
+			colaboradorService,
+			trechoService,
+			usuarioRepository,
+			escalaRepository,
+			trechoExecucaoRepository,
+			null,
+			null,
+			null,
+			null,
+			auditoriaService,
+			clock
+		);
+	}
+
+	EscalaService(
+		EmpresaService empresaService,
+		SetorService setorService,
+		ColaboradorService colaboradorService,
+		TrechoService trechoService,
+		UsuarioRepository usuarioRepository,
+		EscalaRepository escalaRepository,
+		TrechoExecucaoRepository trechoExecucaoRepository,
+		EscalaPapeleiraServicoRepository escalaPapeleiraServicoRepository,
+		ChecklistVersaoRepository checklistVersaoRepository,
+		PlanejamentoPapeleiraRepository planejamentoPapeleiraRepository,
+		PlanejamentoPapeleiraService planejamentoPapeleiraService,
+		AuditoriaService auditoriaService,
+		Clock clock
+	) {
 		this.empresaService = empresaService;
 		this.setorService = setorService;
 		this.colaboradorService = colaboradorService;
@@ -114,6 +169,10 @@ public class EscalaService {
 		this.usuarioRepository = usuarioRepository;
 		this.escalaRepository = escalaRepository;
 		this.trechoExecucaoRepository = trechoExecucaoRepository;
+		this.escalaPapeleiraServicoRepository = escalaPapeleiraServicoRepository;
+		this.checklistVersaoRepository = checklistVersaoRepository;
+		this.planejamentoPapeleiraRepository = planejamentoPapeleiraRepository;
+		this.planejamentoPapeleiraService = planejamentoPapeleiraService;
 		this.auditoriaService = auditoriaService;
 		this.clock = clock;
 	}
@@ -126,8 +185,20 @@ public class EscalaService {
 		StatusEscala status,
 		TipoEscala tipo
 	) {
+		return listar(empresaId, data, setorId, status, tipo, null);
+	}
+
+	@Transactional(readOnly = true)
+	public List<EscalaResponse> listar(
+		Long empresaId,
+		LocalDate data,
+		Long setorId,
+		StatusEscala status,
+		TipoEscala tipo,
+		String moduloCodigo
+	) {
 		empresaService.buscarEntidade(empresaId);
-		Specification<Escala> filtro = comFiltros(empresaId, data, setorId, status, tipo);
+		Specification<Escala> filtro = comFiltros(empresaId, data, setorId, status, tipo, moduloCodigo);
 		return escalaRepository.findAll(filtro, ORDENACAO_PADRAO)
 			.stream()
 			.map(this::paraResponse)
@@ -144,7 +215,8 @@ public class EscalaService {
 		LocalDate data,
 		Long setorId,
 		StatusEscala status,
-		TipoEscala tipo
+		TipoEscala tipo,
+		String moduloCodigo
 	) {
 		return (root, query, cb) -> {
 			List<Predicate> predicados = new ArrayList<>();
@@ -170,6 +242,12 @@ public class EscalaService {
 			if (status != null) {
 				predicados.add(cb.equal(root.get("status"), status));
 			}
+			if (moduloCodigo != null && !moduloCodigo.isBlank()) {
+				predicados.add(cb.equal(
+					cb.upper(root.get("setor").get("modulo").get("codigo")),
+					moduloCodigo.trim().toUpperCase()
+				));
+			}
 			return cb.and(predicados.toArray(new Predicate[0]));
 		};
 	}
@@ -184,7 +262,8 @@ public class EscalaService {
 		Empresa empresa = empresaAtiva(empresaId);
 		Setor setor = setorService.buscarEntidade(empresaId, request.setorId());
 		Usuario supervisor = buscarSupervisor(empresaId, request.supervisorUsuarioId());
-		Set<Colaborador> colaboradores = carregarColaboradores(empresaId, request.colaboradorIds());
+		boolean papeleiras = isSetorPapeleiras(setor);
+		Set<Colaborador> colaboradores = carregarColaboradores(empresaId, request.colaboradorIds(), !papeleiras);
 		TipoEscala tipo = request.tipo() == null ? TipoEscala.AVULSA : request.tipo();
 
 		if (tipo == TipoEscala.FREQUENCIA) {
@@ -203,7 +282,10 @@ public class EscalaService {
 		if (request.data() == null) {
 			throw new RegraNegocioException("Escala avulsa exige a data da execução");
 		}
-		garantirColaboradoresLivresNoTurno(empresa.getId(), request.data(), request.turno(), colaboradores, null);
+		boolean papeleiras = isSetorPapeleiras(setor);
+		garantirColaboradoresLivresNoTurno(empresa.getId(), request.data(), request.turno(), colaboradores, null, !papeleiras);
+
+		boolean publicarAgora = !papeleiras || !Boolean.FALSE.equals(request.publicarImediatamente());
 
 		Escala escala = new Escala();
 		escala.setEmpresa(empresa);
@@ -213,17 +295,27 @@ public class EscalaService {
 		escala.setSetor(setor);
 		escala.setColaboradores(colaboradores);
 		escala.setSupervisor(supervisor);
-		escala.setStatus(StatusEscala.PUBLICADA);
-		escala.setPublicadaEm(Instant.now(clock));
+		escala.setStatus(publicarAgora ? StatusEscala.PUBLICADA : StatusEscala.RASCUNHO);
+		escala.setPublicadaEm(publicarAgora ? Instant.now(clock) : null);
 		escala.setAtivo(request.ativo() == null || request.ativo());
+		if (papeleiras) {
+			aplicarConfiguracaoSelecaoPapeleiras(escala, request);
+		}
 		escalaRepository.save(escala);
 		anexarTrechos(empresa, escala, request.trechoIds());
+		List<EscalaPapeleiraServico> servicosPapeleira = papeleiras
+			? salvarServicosPapeleiras(empresa, escala, request.papeleiraServicos())
+			: List.of();
+		if (papeleiras && !servicosPapeleira.isEmpty() && planejamentoPapeleiraService != null) {
+			planejamentoPapeleiraService.materializarParaEscala(escala, servicosPapeleira, null, true);
+		}
 
 		auditoriaService.registrar(empresa, "ESCALA_CRIADA", "Escala", escala.getId(), payloadBase(escala));
 		LOGGER.info(
-			"Escala avulsa criada: id={}, empresaId={}, data={}, turno={}",
+			"Escala avulsa criada: id={}, empresaId={}, modulo={}, data={}, turno={}",
 			escala.getId(),
 			empresa.getId(),
+			codigoModulo(setor),
 			escala.getData(),
 			escala.getTurno()
 		);
@@ -241,7 +333,8 @@ public class EscalaService {
 		if (diasSemana.isEmpty()) {
 			throw new RegraNegocioException("Escala de frequência exige ao menos um dia da semana");
 		}
-		garantirColaboradoresLivresNaFrequencia(empresa.getId(), request.turno(), diasSemana, colaboradores, null);
+		boolean papeleiras = isSetorPapeleiras(setor);
+		garantirColaboradoresLivresNaFrequencia(empresa.getId(), request.turno(), diasSemana, colaboradores, null, !papeleiras);
 
 		Escala modelo = new Escala();
 		modelo.setEmpresa(empresa);
@@ -255,14 +348,21 @@ public class EscalaService {
 		modelo.setStatus(StatusEscala.PUBLICADA);
 		modelo.setPublicadaEm(Instant.now(clock));
 		modelo.setAtivo(request.ativo() == null || request.ativo());
+		if (papeleiras) {
+			aplicarConfiguracaoSelecaoPapeleiras(modelo, request);
+		}
 		escalaRepository.save(modelo);
 		anexarTrechos(empresa, modelo, request.trechoIds());
+		if (papeleiras) {
+			salvarServicosPapeleiras(empresa, modelo, request.papeleiraServicos());
+		}
 
 		auditoriaService.registrar(empresa, "ESCALA_CRIADA", "Escala", modelo.getId(), payloadBase(modelo));
 		LOGGER.info(
-			"Escala de frequência criada: id={}, empresaId={}, turno={}, dias={}",
+			"Escala de frequência criada: id={}, empresaId={}, modulo={}, turno={}, dias={}",
 			modelo.getId(),
 			empresa.getId(),
+			codigoModulo(setor),
 			modelo.getTurno(),
 			modelo.getDiasSemana()
 		);
@@ -282,7 +382,7 @@ public class EscalaService {
 		}
 
 		Usuario supervisor = buscarSupervisor(empresaId, request.supervisorUsuarioId());
-		Set<Colaborador> colaboradores = carregarColaboradores(empresaId, request.colaboradorIds());
+		Set<Colaborador> colaboradores = carregarColaboradores(empresaId, request.colaboradorIds(), !escala.isPapeleiras());
 
 		if (escala.isModeloFrequencia()) {
 			atualizarModeloFrequencia(empresa, escala, supervisor, colaboradores, request);
@@ -305,10 +405,14 @@ public class EscalaService {
 			escala.getData(),
 			escala.getTurno(),
 			colaboradores,
-			escala.getId()
+			escala.getId(),
+			!escala.isPapeleiras()
 		);
 		aplicarEquipe(escala, colaboradores, supervisor);
 		escalaRepository.save(escala);
+		if (escala.isPapeleiras() && planejamentoPapeleiraService != null) {
+			planejamentoPapeleiraService.atualizarSupervisorPorEscala(empresa.getId(), escala.getId(), supervisor);
+		}
 		auditoriaService.registrar(empresa, "ESCALA_ATUALIZADA", "Escala", escala.getId(), payloadBase(escala));
 		LOGGER.info("Escala avulsa atualizada: id={}, empresaId={}", escala.getId(), empresa.getId());
 	}
@@ -324,17 +428,27 @@ public class EscalaService {
 		if (diasSemana.isEmpty()) {
 			throw new RegraNegocioException("Escala de frequência exige ao menos um dia da semana");
 		}
+		boolean validarLutocar = !modelo.isPapeleiras();
 		garantirColaboradoresLivresNaFrequencia(
 			empresa.getId(),
 			modelo.getTurno(),
 			diasSemana,
 			colaboradores,
-			modelo.getId()
+			modelo.getId(),
+			validarLutocar
 		);
 
 		modelo.getDiasSemana().clear();
 		modelo.getDiasSemana().addAll(diasSemana);
 		aplicarEquipe(modelo, colaboradores, supervisor);
+		if (modelo.isPapeleiras()) {
+			if (request.papeleiraModoSelecao() != null || request.papeleiraIds() != null) {
+				aplicarConfiguracaoSelecaoPapeleiras(modelo, request);
+			}
+			if (request.papeleiraServicos() != null && !request.papeleiraServicos().isEmpty()) {
+				substituirServicosPapeleiras(empresa, modelo, request.papeleiraServicos());
+			}
+		}
 		escalaRepository.save(modelo);
 
 		Optional<Escala> instanciaHoje = escalaRepository.findByOrigemIdAndDataAndAtivoTrue(modelo.getId(), hoje());
@@ -345,10 +459,14 @@ public class EscalaService {
 				instancia.getData(),
 				instancia.getTurno(),
 				colaboradores,
-				instancia.getId()
+				instancia.getId(),
+				validarLutocar
 			);
 			aplicarEquipe(instancia, colaboradores, supervisor);
 			escalaRepository.save(instancia);
+			if (instancia.isPapeleiras() && planejamentoPapeleiraService != null) {
+				planejamentoPapeleiraService.atualizarSupervisorPorEscala(empresa.getId(), instancia.getId(), supervisor);
+			}
 		} else {
 			gerarInstanciaDoModelo(modelo, hoje());
 		}
@@ -363,15 +481,20 @@ public class EscalaService {
 		Usuario supervisor,
 		Set<Colaborador> colaboradores
 	) {
+		boolean validarLutocar = !instancia.isPapeleiras();
 		garantirColaboradoresLivresNoTurno(
 			empresa.getId(),
 			instancia.getData(),
 			instancia.getTurno(),
 			colaboradores,
-			instancia.getId()
+			instancia.getId(),
+			validarLutocar
 		);
 		aplicarEquipe(instancia, colaboradores, supervisor);
 		escalaRepository.save(instancia);
+		if (instancia.isPapeleiras() && planejamentoPapeleiraService != null) {
+			planejamentoPapeleiraService.atualizarSupervisorPorEscala(empresa.getId(), instancia.getId(), supervisor);
+		}
 
 		Escala modelo = instancia.getOrigem();
 		if (modelo != null && modelo.isAtivo()) {
@@ -380,7 +503,8 @@ public class EscalaService {
 				modelo.getTurno(),
 				modelo.getDiasSemana(),
 				colaboradores,
-				modelo.getId()
+				modelo.getId(),
+				validarLutocar
 			);
 			aplicarEquipe(modelo, colaboradores, supervisor);
 			escalaRepository.save(modelo);
@@ -397,7 +521,7 @@ public class EscalaService {
 		if (!escala.isAtivo()) {
 			throw new RegraNegocioException("Escala cancelada não pode ser publicada");
 		}
-		if (escala.getColaboradores().isEmpty()) {
+		if (!escala.isPapeleiras() && escala.getColaboradores().isEmpty()) {
 			throw new RegraNegocioException("Escala sem colaboradores não pode ser publicada");
 		}
 		if (escala.getStatus() == StatusEscala.PUBLICADA) {
@@ -406,6 +530,9 @@ public class EscalaService {
 		escala.setStatus(StatusEscala.PUBLICADA);
 		escala.setPublicadaEm(Instant.now(clock));
 		escalaRepository.save(escala);
+		if (escala.isPapeleiras() && planejamentoPapeleiraService != null) {
+			planejamentoPapeleiraService.publicarPorEscala(empresaId, id, null);
+		}
 
 		auditoriaService.registrar(empresa, "ESCALA_PUBLICADA", "Escala", id, payloadBase(escala));
 		LOGGER.info("Escala publicada: id={}, empresaId={}", id, empresaId);
@@ -434,9 +561,12 @@ public class EscalaService {
 		Escala escala = buscarEntidade(empresaId, id);
 		escala.setAtivo(false);
 		escalaRepository.save(escala);
+		if (escala.isPapeleiras() && planejamentoPapeleiraService != null) {
+			planejamentoPapeleiraService.cancelarPorEscala(empresaId, escala.getId(), "Escala cancelada", null);
+		}
 
 		if (escala.isModeloFrequencia()) {
-			cancelarInstanciasAtivas(escala.getId());
+			cancelarInstanciasAtivas(empresaId, escala.getId());
 		} else if (escala.isInstanciaFrequencia()) {
 			Escala modelo = escala.getOrigem();
 			if (modelo != null && modelo.isAtivo()) {
@@ -445,7 +575,7 @@ public class EscalaService {
 				LOGGER.info("Modelo de frequência cancelado com a instância: id={}", modelo.getId());
 			}
 			if (modelo != null) {
-				cancelarInstanciasAtivas(modelo.getId());
+				cancelarInstanciasAtivas(empresaId, modelo.getId());
 			}
 		}
 
@@ -453,10 +583,13 @@ public class EscalaService {
 		LOGGER.info("Escala cancelada: id={}, empresaId={}", id, empresaId);
 	}
 
-	private void cancelarInstanciasAtivas(Long modeloId) {
+	private void cancelarInstanciasAtivas(Long empresaId, Long modeloId) {
 		for (Escala instancia : escalaRepository.findByOrigemIdAndAtivoTrue(modeloId)) {
 			instancia.setAtivo(false);
 			escalaRepository.save(instancia);
+			if (instancia.isPapeleiras() && planejamentoPapeleiraService != null) {
+				planejamentoPapeleiraService.cancelarPorEscala(empresaId, instancia.getId(), "Frequência cancelada", null);
+			}
 			LOGGER.info("Instância de frequência cancelada com o modelo: id={}, data={}", instancia.getId(), instancia.getData());
 		}
 	}
@@ -488,7 +621,14 @@ public class EscalaService {
 		if (escalaRepository.existsByOrigemIdAndData(modelo.getId(), data)) {
 			return Optional.empty();
 		}
-		if (temConflitoNoTurno(modelo.getEmpresa().getId(), data, modelo.getTurno(), modelo.getColaboradores(), null)) {
+		if (temConflitoNoTurno(
+			modelo.getEmpresa().getId(),
+			data,
+			modelo.getTurno(),
+			modelo.getColaboradores(),
+			null,
+			!modelo.isPapeleiras()
+		)) {
 			LOGGER.error(
 				"Frequência não gerou o dia: conflito de colaborador/lutocar. modeloId={}, data={}, turno={}",
 				modelo.getId(),
@@ -510,8 +650,18 @@ public class EscalaService {
 		instancia.setStatus(StatusEscala.PUBLICADA);
 		instancia.setPublicadaEm(Instant.now(clock));
 		instancia.setAtivo(true);
+		if (modelo.isPapeleiras()) {
+			instancia.setPapeleiraModoSelecao(modelo.getPapeleiraModoSelecao());
+			instancia.getPapeleiraIdsSelecionadas().addAll(modelo.getPapeleiraIdsSelecionadas());
+		}
 		escalaRepository.save(instancia);
 		copiarPlanoTrechos(modelo, instancia);
+		if (modelo.isPapeleiras()) {
+			List<EscalaPapeleiraServico> servicosCopiados = copiarServicosPapeleiras(modelo, instancia);
+			if (!servicosCopiados.isEmpty() && planejamentoPapeleiraService != null) {
+				planejamentoPapeleiraService.materializarParaEscala(instancia, servicosCopiados, null, false);
+			}
+		}
 
 		auditoriaService.registrar(
 			modelo.getEmpresa(),
@@ -538,6 +688,9 @@ public class EscalaService {
 	private void anexarTrechos(Empresa empresa, Escala escala, List<Long> trechoIds) {
 		if (trechoIds == null || trechoIds.isEmpty()) {
 			return;
+		}
+		if (escala.isPapeleiras()) {
+			throw new RegraNegocioException("Escalas de Papeleiras não utilizam trechos de varrição");
 		}
 		List<Long> ids = trechoIds.stream().distinct().toList();
 		int ordem = 1;
@@ -619,14 +772,23 @@ public class EscalaService {
 		return supervisor;
 	}
 
-	private Set<Colaborador> carregarColaboradores(Long empresaId, List<Long> colaboradorIds) {
-		List<Long> ids = colaboradorIds.stream().distinct().toList();
+	private Set<Colaborador> carregarColaboradores(Long empresaId, List<Long> colaboradorIds, boolean exigirEquipeELutocar) {
+		List<Long> ids = colaboradorIds == null
+			? List.of()
+			: colaboradorIds.stream().filter(id -> id != null).distinct().toList();
+		if (ids.isEmpty()) {
+			if (exigirEquipeELutocar) {
+				throw new RegraNegocioException("Escala de varrição exige ao menos um colaborador");
+			}
+			return new LinkedHashSet<>();
+		}
 		List<Colaborador> encontrados = colaboradorService.buscarEntidades(empresaId, ids);
 		for (Colaborador colaborador : encontrados) {
 			if (!colaborador.isAtivo()) {
 				throw new RegraNegocioException("O colaborador " + colaborador.getNome() + " está inativo");
 			}
-			if (colaborador.getEquipamento() == null || !colaborador.getEquipamento().isAtivo()) {
+			if (exigirEquipeELutocar
+				&& (colaborador.getEquipamento() == null || !colaborador.getEquipamento().isAtivo())) {
 				throw new RegraNegocioException(
 					"O colaborador " + colaborador.getNome() + " não possui lutocar ativo designado"
 				);
@@ -640,16 +802,24 @@ public class EscalaService {
 		Turno turno,
 		Set<DayOfWeek> diasSemana,
 		Set<Colaborador> colaboradores,
-		Long idAtual
+		Long idAtual,
+		boolean validarLutocar
 	) {
+		if (colaboradores.isEmpty()) {
+			return;
+		}
 		List<Escala> modelos = escalaRepository.findByEmpresaIdAndTipoAndOrigemIsNullAndAtivoTrue(
 			empresaId,
 			TipoEscala.FREQUENCIA
 		);
 		Set<Long> colaboradorIds = colaboradores.stream().map(Colaborador::getId).collect(Collectors.toSet());
-		Set<Long> equipamentoIds = colaboradores.stream()
-			.map(colaborador -> colaborador.getEquipamento().getId())
-			.collect(Collectors.toSet());
+		Set<Long> equipamentoIds = validarLutocar
+			? colaboradores.stream()
+				.map(Colaborador::getEquipamento)
+				.filter(eq -> eq != null)
+				.map(Equipamento::getId)
+				.collect(Collectors.toSet())
+			: Set.of();
 
 		for (Escala outro : modelos) {
 			if (idAtual != null && idAtual.equals(outro.getId())) {
@@ -669,13 +839,15 @@ public class EscalaService {
 					"Um ou mais colaboradores já estão em outra escala de frequência neste turno e dia da semana"
 				);
 			}
-			boolean lutocarSobreposto = outro.equipamentosDosColaboradores().stream()
-				.map(Equipamento::getId)
-				.anyMatch(equipamentoIds::contains);
-			if (lutocarSobreposto) {
-				throw new ConflitoNegocioException(
-					"Um ou mais lutocares já estão em outra escala de frequência neste turno e dia da semana"
-				);
+			if (validarLutocar && !equipamentoIds.isEmpty() && !outro.isPapeleiras()) {
+				boolean lutocarSobreposto = outro.equipamentosDosColaboradores().stream()
+					.map(Equipamento::getId)
+					.anyMatch(equipamentoIds::contains);
+				if (lutocarSobreposto) {
+					throw new ConflitoNegocioException(
+						"Um ou mais lutocares já estão em outra escala de frequência neste turno e dia da semana"
+					);
+				}
 			}
 		}
 	}
@@ -685,14 +857,18 @@ public class EscalaService {
 		LocalDate data,
 		Turno turno,
 		Set<Colaborador> colaboradores,
-		Long idAtual
+		Long idAtual,
+		boolean validarLutocar
 	) {
+		if (colaboradores.isEmpty()) {
+			return;
+		}
 		if (temConflitoColaboradores(empresaId, data, turno, colaboradores, idAtual)) {
 			throw new ConflitoNegocioException(
 				"Um ou mais colaboradores já estão escalados nesta data e turno"
 			);
 		}
-		if (temConflitoEquipamentos(empresaId, data, turno, colaboradores, idAtual)) {
+		if (validarLutocar && temConflitoEquipamentos(empresaId, data, turno, colaboradores, idAtual)) {
 			throw new ConflitoNegocioException(
 				"Um ou mais lutocares já estão escalados nesta data e turno"
 			);
@@ -704,10 +880,14 @@ public class EscalaService {
 		LocalDate data,
 		Turno turno,
 		Set<Colaborador> colaboradores,
-		Long idAtual
+		Long idAtual,
+		boolean validarLutocar
 	) {
+		if (colaboradores.isEmpty()) {
+			return false;
+		}
 		return temConflitoColaboradores(empresaId, data, turno, colaboradores, idAtual)
-			|| temConflitoEquipamentos(empresaId, data, turno, colaboradores, idAtual);
+			|| (validarLutocar && temConflitoEquipamentos(empresaId, data, turno, colaboradores, idAtual));
 	}
 
 	private boolean temConflitoColaboradores(
@@ -718,6 +898,9 @@ public class EscalaService {
 		Long idAtual
 	) {
 		List<Long> colaboradorIds = colaboradores.stream().map(Colaborador::getId).toList();
+		if (colaboradorIds.isEmpty()) {
+			return false;
+		}
 		List<Escala> conflito = idAtual == null
 			? escalaRepository.findAtivasComColaboradoresNoTurno(empresaId, data, turno, colaboradorIds)
 			: escalaRepository.findAtivasComColaboradoresNoTurnoExcluindo(
@@ -734,15 +917,30 @@ public class EscalaService {
 		Long idAtual
 	) {
 		List<Long> equipamentoIds = colaboradores.stream()
-			.map(colaborador -> colaborador.getEquipamento().getId())
+			.map(Colaborador::getEquipamento)
+			.filter(eq -> eq != null)
+			.map(Equipamento::getId)
 			.distinct()
 			.toList();
+		if (equipamentoIds.isEmpty()) {
+			return false;
+		}
 		List<Escala> conflito = idAtual == null
 			? escalaRepository.findAtivasComEquipamentosNoTurno(empresaId, data, turno, equipamentoIds)
 			: escalaRepository.findAtivasComEquipamentosNoTurnoExcluindo(
 				empresaId, data, turno, equipamentoIds, idAtual
 			);
-		return !conflito.isEmpty();
+		return conflito.stream().anyMatch(e -> !e.isPapeleiras());
+	}
+
+	private static boolean isSetorPapeleiras(Setor setor) {
+		return setor != null
+			&& setor.getModulo() != null
+			&& PapeleiraService.CODIGO_MODULO.equalsIgnoreCase(setor.getModulo().getCodigo());
+	}
+
+	private static String codigoModulo(Setor setor) {
+		return setor != null && setor.getModulo() != null ? setor.getModulo().getCodigo() : null;
 	}
 
 	private Empresa empresaAtiva(Long empresaId) {
@@ -798,6 +996,35 @@ public class EscalaService {
 		List<DayOfWeek> diasSemana = escala.getDiasSemana().stream()
 			.sorted()
 			.toList();
+		List<PlanejamentoServicoItemResponse> papeleiraServicos = List.of();
+		List<Long> papeleiraIds = List.of();
+		Long planejamentoPapeleiraId = null;
+		if (escala.isPapeleiras()) {
+			if (escalaPapeleiraServicoRepository != null && escala.getId() != null) {
+				papeleiraServicos = escalaPapeleiraServicoRepository
+					.findByEmpresaIdAndEscalaIdOrderByIdAsc(escala.getEmpresa().getId(), escala.getId())
+					.stream()
+					.map(s -> {
+						ChecklistVersao v = s.getChecklistVersao();
+						return new PlanejamentoServicoItemResponse(
+							s.getTipoServico(),
+							v.getId(),
+							v.getModelo().getId(),
+							v.getModelo().getCodigo(),
+							v.getModelo().getNome(),
+							v.getNumeroVersao()
+						);
+					})
+					.toList();
+			}
+			papeleiraIds = escala.getPapeleiraIdsSelecionadas().stream().sorted().toList();
+			if (planejamentoPapeleiraRepository != null && escala.getId() != null) {
+				planejamentoPapeleiraId = planejamentoPapeleiraRepository
+					.findFirstByEmpresaIdAndEscalaIdOrderByIdDesc(escala.getEmpresa().getId(), escala.getId())
+					.map(PlanejamentoPapeleira::getId)
+					.orElse(null);
+			}
+		}
 		return new EscalaResponse(
 			escala.getId(),
 			escala.getTipo(),
@@ -807,12 +1034,136 @@ public class EscalaService {
 			escala.getTurno(),
 			escala.getSetor().getId(),
 			escala.getSetor().getNome(),
+			codigoModulo(escala.getSetor()),
 			colaboradores,
 			escala.getSupervisor().getId(),
 			escala.getSupervisor().getNome(),
 			escala.getStatus(),
 			escala.getPublicadaEm(),
-			escala.isAtivo()
+			escala.isAtivo(),
+			escala.getPapeleiraModoSelecao(),
+			papeleiraServicos,
+			papeleiraIds,
+			planejamentoPapeleiraId
 		);
+	}
+
+	private void aplicarConfiguracaoSelecaoPapeleiras(Escala escala, EscalaRequest request) {
+		List<Long> idsLimpos = request.papeleiraIds() == null
+			? List.of()
+			: request.papeleiraIds().stream().filter(id -> id != null).distinct().toList();
+		ModoSelecaoPapeleira modo = request.papeleiraModoSelecao();
+		if (modo == null) {
+			modo = idsLimpos.isEmpty() ? ModoSelecaoPapeleira.TODAS_ATIVAS : ModoSelecaoPapeleira.MANUAL;
+		}
+		if (modo == ModoSelecaoPapeleira.MANUAL && idsLimpos.isEmpty()) {
+			throw new RegraNegocioException("Selecione ao menos uma papeleira no modo de seleção manual");
+		}
+		escala.setPapeleiraModoSelecao(modo);
+		escala.getPapeleiraIdsSelecionadas().clear();
+		if (modo == ModoSelecaoPapeleira.MANUAL) {
+			escala.getPapeleiraIdsSelecionadas().addAll(idsLimpos);
+		}
+	}
+
+	private List<EscalaPapeleiraServico> salvarServicosPapeleiras(
+		Empresa empresa,
+		Escala escala,
+		List<PlanejamentoServicoItemRequest> itens
+	) {
+		if (itens == null || itens.isEmpty() || escalaPapeleiraServicoRepository == null || checklistVersaoRepository == null) {
+			return List.of();
+		}
+		Map<TipoServicoPapeleira, ChecklistVersao> resolvidos = resolverChecklistsPapeleiras(empresa.getId(), itens);
+		List<EscalaPapeleiraServico> salvos = new ArrayList<>();
+		for (Map.Entry<TipoServicoPapeleira, ChecklistVersao> entry : resolvidos.entrySet()) {
+			EscalaPapeleiraServico vinculo = new EscalaPapeleiraServico();
+			vinculo.setEmpresa(empresa);
+			vinculo.setEscala(escala);
+			vinculo.setTipoServico(entry.getKey());
+			vinculo.setChecklistVersao(entry.getValue());
+			escalaPapeleiraServicoRepository.save(vinculo);
+			salvos.add(vinculo);
+		}
+		return salvos;
+	}
+
+	private void substituirServicosPapeleiras(
+		Empresa empresa,
+		Escala escala,
+		List<PlanejamentoServicoItemRequest> itens
+	) {
+		if (escalaPapeleiraServicoRepository == null || checklistVersaoRepository == null) {
+			return;
+		}
+		escalaPapeleiraServicoRepository.deleteByEmpresaIdAndEscalaId(empresa.getId(), escala.getId());
+		escalaPapeleiraServicoRepository.flush();
+		salvarServicosPapeleiras(empresa, escala, itens);
+	}
+
+	private List<EscalaPapeleiraServico> copiarServicosPapeleiras(Escala modelo, Escala instancia) {
+		if (escalaPapeleiraServicoRepository == null) {
+			return List.of();
+		}
+		List<EscalaPapeleiraServico> originais = escalaPapeleiraServicoRepository
+			.findByEmpresaIdAndEscalaIdOrderByIdAsc(modelo.getEmpresa().getId(), modelo.getId());
+		List<EscalaPapeleiraServico> copiados = new ArrayList<>();
+		for (EscalaPapeleiraServico orig : originais) {
+			EscalaPapeleiraServico copia = new EscalaPapeleiraServico();
+			copia.setEmpresa(instancia.getEmpresa());
+			copia.setEscala(instancia);
+			copia.setTipoServico(orig.getTipoServico());
+			copia.setChecklistVersao(orig.getChecklistVersao());
+			escalaPapeleiraServicoRepository.save(copia);
+			copiados.add(copia);
+		}
+		return copiados;
+	}
+
+	private Map<TipoServicoPapeleira, ChecklistVersao> resolverChecklistsPapeleiras(
+		Long empresaId,
+		List<PlanejamentoServicoItemRequest> itens
+	) {
+		Map<TipoServicoPapeleira, ChecklistVersao> mapa = new LinkedHashMap<>();
+		for (PlanejamentoServicoItemRequest item : itens) {
+			if (item == null || item.tipoServico() == null) {
+				throw new RegraNegocioException("Tipo de serviço obrigatório em cada item da escala de Papeleiras");
+			}
+			if (mapa.containsKey(item.tipoServico())) {
+				throw new RegraNegocioException("Serviço duplicado na escala: " + item.tipoServico());
+			}
+			ChecklistVersao versao;
+			if (item.checklistVersaoId() != null) {
+				versao = checklistVersaoRepository.findByIdAndEmpresaIdComItens(item.checklistVersaoId(), empresaId)
+					.orElseThrow(() -> new RecursoNaoEncontradoException("Versão de checklist não encontrada"));
+				if (versao.getStatus() != StatusVersaoChecklist.PUBLICADA) {
+					throw new RegraNegocioException(
+						"Somente uma versão PUBLICADA do checklist pode ser vinculada à escala"
+					);
+				}
+				if (versao.getModelo() != null
+					&& versao.getModelo().getTipoServico() != null
+					&& versao.getModelo().getTipoServico() != item.tipoServico()) {
+					throw new RegraNegocioException(
+						"O checklist selecionado (" + versao.getModelo().getNome() + ") pertence ao serviço "
+							+ versao.getModelo().getTipoServico() + " e não a " + item.tipoServico()
+					);
+				}
+			} else {
+				List<ChecklistVersao> publicadas = checklistVersaoRepository.findPublicadasPorEmpresaETipo(
+					empresaId,
+					item.tipoServico()
+				);
+				if (publicadas.isEmpty()) {
+					throw new RegraNegocioException(
+						"Nenhum checklist publicado encontrado para " + item.tipoServico()
+							+ ". Publique uma versão em Papeleiras → Configurações primeiro."
+					);
+				}
+				versao = publicadas.get(0);
+			}
+			mapa.put(item.tipoServico(), versao);
+		}
+		return mapa;
 	}
 }

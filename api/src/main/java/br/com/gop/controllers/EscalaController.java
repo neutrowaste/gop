@@ -48,9 +48,10 @@ public class EscalaController {
 		@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data,
 		@RequestParam(required = false) Long setorId,
 		@RequestParam(required = false) StatusEscala status,
-		@RequestParam(required = false) TipoEscala tipo
+		@RequestParam(required = false) TipoEscala tipo,
+		@RequestParam(required = false) String moduloCodigo
 	) {
-		return escalaService.listar(empresaId(), data, setorId, status, tipo);
+		return escalaService.listar(empresaId(), data, setorId, status, tipo, moduloCodigo);
 	}
 
 	@GetMapping("/{id}")
